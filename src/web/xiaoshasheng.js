@@ -19,11 +19,131 @@ const xiaoshasheng = (() => {
   const cardPlatforms = ['douyin', 'netease', 'channels', 'xhs', 'bilibili', 'qqmusic'];
   const fanPlatforms = [...cardPlatforms, 'weibo'];
 
-  function topbar(active, clock = '') {
-    return `<header class="top xss-topbar"><a class="logo" href="/">小沙僧</a><div class="tag">白亮 AI 运营工作台</div>
-      <nav class="nav" aria-label="工作台导航">${tabs.map(([url, name, key]) => `<a href="${url}"${active === key ? ' class="on" aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
+  const logo = '/static/xiaoshaseng-logo.png';
+  const navHistoryKey = 'xiaoshasheng:nav-origin';
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const hover = matchMedia('(hover: hover) and (pointer: fine)');
+  const slide = { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+  let agentWorking = false;
+  let activeHeader;
+
+  function topbar(withClock) {
+    return `<header class="top xss-topbar"><a class="logo" href="/"><img class="xss-brand-logo" src="${logo}" width="27" height="27" alt="">小沙僧</a>
+      <div class="tag">白亮 AI 运营工作台</div>
+      <nav class="nav" aria-label="工作台导航"><span class="xss-nav-pill" aria-hidden="true"></span>
+        ${tabs.map(([url, name, key]) => key === 'agent'
+          ? `<a class="xss-agent-tab" href="${url}" data-xss-tab="${key}" aria-label="${name}">
+            <span class="xss-nav-face"><img src="${logo}" width="25" height="25" alt=""></span>
+            <span class="xss-nav-tooltip" aria-hidden="true">${name}</span></a>`
+          : `<a href="${url}" data-xss-tab="${key}">${name}</a>`).join('')}</nav>
       <div class="lights"><span class="light ok">人设守卫 运行中</span><span class="light ok">6:3:1 按 10 条排</span><span class="light ok">周更进度 3/4</span></div>
-      ${clock}</header>`;
+      ${withClock ? '<div class="clock" id="clock"></div>' : ''}</header>`;
+  }
+
+  function setAgentWorking(working) {
+    agentWorking = working;
+    activeHeader?.querySelector('.xss-nav-face')?.toggleAttribute('data-working', working);
+  }
+
+  function nod(image) {
+    if (motion.matches || !image.animate) return;
+    for (const current of image.getAnimations()) current.cancel();
+    image.animate([
+      { transform: 'translateY(0) rotate(0deg) scale(1)' },
+      { transform: 'translateY(1px) rotate(-5deg) scale(1.06,.96)', offset: .33 },
+      { transform: 'translateY(-1px) rotate(2deg) scale(.99,1.03)', offset: .66 },
+      { transform: 'translateY(0) rotate(0deg) scale(1)' },
+    ], slide);
+  }
+
+  function navigationState(header, initialKey) {
+    const nav = header.querySelector('.nav');
+    const pill = nav.querySelector('.xss-nav-pill');
+    const agent = nav.querySelector('.xss-agent-tab img');
+    const links = new Map([...nav.querySelectorAll('[data-xss-tab]')].map(link => [link.dataset.xssTab, link]));
+    let currentKey;
+    let geometry;
+    let animation;
+    let previous;
+    try {
+      previous = JSON.parse(sessionStorage.getItem(navHistoryKey) || 'null');
+      sessionStorage.removeItem(navHistoryKey);
+    } catch {}
+
+    function place(key, move, start) {
+      const target = links.get(key)?.getBoundingClientRect();
+      if (!target?.width || !target.height) return;
+      const bounds = nav.getBoundingClientRect();
+      const next = { left: target.left - bounds.left, top: target.top - bounds.top, width: target.width, height: target.height };
+      if (geometry && Object.keys(next).every(name => Math.abs(next[name] - geometry[name]) < .1)) return;
+      if (!start && move && geometry) start = pill.getBoundingClientRect();
+      animation?.cancel();
+      geometry = next;
+      for (const [name, value] of Object.entries(next)) pill.style[name] = value + 'px';
+      nav.dataset.pillReady = '';
+      if (start?.width && move && !motion.matches && pill.animate) {
+        const dx = start.left - target.left;
+        const dy = start.top - target.top;
+        animation = pill.animate([
+          { transform: `translate(${dx}px,${dy}px) scale(${start.width / next.width},${start.height / next.height})` },
+          { transform: 'none' },
+        ], slide);
+      }
+    }
+
+    function activate(key, from) {
+      if (!links.has(key) || key === currentKey) return;
+      const move = currentKey !== undefined || !!from;
+      currentKey = key;
+      for (const [name, link] of links) {
+        link.classList.toggle('on', name === key);
+        if (name === key) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      place(key, move, links.get(from)?.getBoundingClientRect());
+      if (key === 'agent' && move) nod(agent);
+    }
+
+    header.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const key = link.dataset.xssTab || (link.classList.contains('logo') ? 'board' : '');
+      if (!key || link.pathname === location.pathname) return;
+      try { sessionStorage.setItem(navHistoryKey, JSON.stringify({ from: currentKey, to: key, at: Date.now() })); } catch {}
+    });
+    for (const image of [agent, header.querySelector('.xss-brand-logo')]) {
+      image.closest('a').addEventListener('pointerenter', () => { if (hover.matches) nod(image); });
+    }
+    if (typeof ResizeObserver === 'function') {
+      const resize = new ResizeObserver(() => place(currentKey, false));
+      resize.observe(nav);
+      for (const link of links.values()) resize.observe(link);
+    } else {
+      addEventListener('resize', () => place(currentKey, false));
+    }
+    activate(initialKey, previous?.to === initialKey && Date.now() - previous.at < 10000 ? previous.from : undefined);
+    return { activate };
+  }
+
+  let navigation;
+  function renderShell(container, key, body, withClock = false) {
+    if (activeHeader?.parentNode !== container) {
+      container.insertAdjacentHTML('afterbegin', topbar(withClock));
+      activeHeader = container.firstElementChild;
+      navigation = navigationState(activeHeader, key);
+      setAgentWorking(agentWorking);
+    } else {
+      navigation.activate(key);
+    }
+    if (body === undefined) return;
+    while (activeHeader.nextSibling) activeHeader.nextSibling.remove();
+    activeHeader.insertAdjacentHTML('afterend', body);
+  }
+
+  function pageTab(hash = location.hash) {
+    if (hash.startsWith('#/ep/')) return 'archive';
+    const key = hash.slice(2).split('/')[0];
+    return tabs.slice(1).some(tab => tab[2] === key) ? key : 'calendar';
   }
 
   const storageKey = 'xiaoshasheng:calendar:v1';
@@ -58,5 +178,5 @@ const xiaoshasheng = (() => {
     return saved.length - count;
   }
 
-  return { platformNames, platformLogos, publishPlatforms, cardPlatforms, fanPlatforms, topbar, plans, addPlans };
+  return { platformNames, platformLogos, publishPlatforms, cardPlatforms, fanPlatforms, renderShell, pageTab, setAgentWorking, plans, addPlans };
 })();

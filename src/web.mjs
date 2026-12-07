@@ -21,9 +21,10 @@ let W = config.web || { port: 8787, key: '' };
 const isDemo = W.demo === 'xiaoshasheng';
 const demoName = '小沙僧';
 const demoPhoto = '/static/xiaoshasheng-bar.jpg';
+const demoLogo = '/static/xiaoshaseng-logo.png';
 const demoRoutes = new Set(['/', '/board', '/p', '/api/overview', '/api/episode', '/cover', '/manifest.webmanifest',
   '/api/agent/models', '/api/agent/skills', '/api/agent/chat', '/api/agent/sessions', '/api/agent/projects', '/api/agent/folders',
-  '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
+  '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto, demoLogo]);
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 function dashboardPage(file) {
   const page = fs.readFileSync(path.join(DIR, 'web', file), 'utf8');

@@ -613,7 +613,7 @@ async function render(forceSettingsRender = false) {
   captureSiteDraft(); captureFsDraft();
   const defaultHash = O?.demo ? '#/calendar' : '#/traffic';
   const h = location.hash || defaultHash, routeKey = h.startsWith('#/ep/') ? 'archive' : h.slice(2).split('/')[0], app = $('#app');
-  const key = O?.demo && !['agent', 'traffic', 'calendar', 'convert', 'archive', 'system'].includes(routeKey) ? 'calendar' : routeKey;
+  const key = O?.demo ? xiaoshasheng.pageTab(h) : routeKey;
   after = () => {};
   const editingSystem = () => key === 'system' && !forceSettingsRender && ((settingsDirty && $('#settings-form')) || (scheduleEditor && $('#schedule-form')));
   if (!O || editingSystem()) return;
@@ -637,8 +637,8 @@ async function render(forceSettingsRender = false) {
   const visibleForm = $('#settings-form');
   if (key !== 'system' && settingsDirty && visibleForm) S = { ...S, ...readSettings(visibleForm) };
   const accountSettingsOpen = key === 'system' && $('#account-settings')?.open;
-  if (O.demo) app.classList.add('xss-page');
-  app.innerHTML = (O.demo ? xiaoshasheng.topbar(key) : topbar(O, key)) + body;
+  if (O.demo) xiaoshasheng.renderShell(app, key, body);
+  else app.innerHTML = topbar(O, key) + body;
   if (accountSettingsOpen && $('#account-settings')) $('#account-settings').open = true;
   after();
   if (fsDraft != null) { const wh = $('#fs-webhook'); if (wh) wh.value = fsDraft; }
@@ -848,6 +848,10 @@ addEventListener('hashchange', async () => {
   else scrollTo(0, 0);
 });
 addEventListener('resize', () => after());
+if (typeof xiaoshasheng !== 'undefined') {
+  $('#app').classList.add('xss-page');
+  xiaoshasheng.renderShell($('#app'), xiaoshasheng.pageTab());
+}
 load(); setInterval(() => { if (!timer && !(O?.demo && location.hash === '#/agent') && !document.hidden && !document.querySelector('details[open]')) load(); }, 60000);
 </script>
 </body>

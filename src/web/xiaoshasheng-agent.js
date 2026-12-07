@@ -686,6 +686,7 @@ const xiaoshashengAgent = (() => {
       sessionId: state.sessionId, projectId: state.projectId, threadId: state.threadId, controller: new AbortController(), activity: new Map(), items: new Map() };
     state.messages.push(turn);
     state.active = turn;
+    xiaoshasheng.setAgentWorking(true);
     state.draft = '';
     mounted.querySelector('[data-agent-input]').value = '';
     mounted.querySelector('[data-agent-status]').textContent = '小沙僧正在回复';
@@ -726,6 +727,7 @@ const xiaoshashengAgent = (() => {
     } finally {
       if (state.active === turn) {
         state.active = null;
+        xiaoshasheng.setAgentWorking(false);
         drawMessages();
         updateControls();
         if (mounted?.isConnected) mounted.querySelector('[data-agent-status]').textContent = turn.error || '回复已完成';

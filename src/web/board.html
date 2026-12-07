@@ -424,15 +424,12 @@ function render() {
   };
   const f0 = O.feed[0];
   const clock = '<div class="clock" id="clock"></div>';
-  const top = demo ? xiaoshasheng.topbar('board', clock) : `<div class="top"><div class="logo">麦田</div><div class="tag">内容与粉丝监控</div>
+  const top = demo ? '' : `<div class="top"><div class="logo">麦田</div><div class="tag">内容与粉丝监控</div>
     <div class="nav"><a class="on" href="/">大屏</a><a href="/p#/traffic">流量</a><a href="/p#/calendar">日历</a><a href="/p#/convert">${O.siteSalesOnly ? '销售' : '转化'}</a><a href="/p#/archive">档案</a><a href="/p#/system">系统</a></div>
     <div class="lights"><span class="light ok">守护进程 运行中</span><span class="light ${h.nas ? 'ok' : 'bad'}">NAS ${h.nas ? '已挂载' : '读不到'}</span><span class="light ${h.chrome ? 'ok' : 'bad'}">专用浏览器 ${h.chrome ? '在线' : '没开'}</span>
       <span class="light ${lc}">${lt}</span></div>
     ${clock}</div>`;
-  if (demo) $('#screen').classList.add('demo-board');
-  $('#screen').innerHTML = `${top}
-
-  <div class="r1">
+  const body = `<div class="r1">
     <div class="panel hero" id="hero">${hero}</div>
     <div class="panel fans"><div class="ph"><h3>${demo ? '粉丝总览' : '粉丝'}</h3><span class="note">${FANP.length} 个平台合计${demo ? ' · 含模拟数据' : '，不含知识站'}</span></div>
       <div class="headline"><div class="val xl">${fmt(fansTotal)}</div><div class="g">${gp('今日', g1.length ? g1.reduce((a, b) => a + b, 0) : null)}${gp('近 7 天', g7.length ? g7.reduce((a, b) => a + b, 0) : null)}${gp('近 30 天', g30.length ? g30.reduce((a, b) => a + b, 0) : null)}</div></div>
@@ -448,6 +445,8 @@ function render() {
   ${O.siteOn && O.siteSalesOnly ? salesDashboard() : ''}
   ${O.siteOn && !O.siteSalesOnly ? `  <a class="panel strip" href="/p#/convert"><h3>${esc(PN.zsz)} · 近 7 天</h3><span>新注册<b>${fmt(sum(l7, 'reg'))}</b></span><span>新会员<b>${fmt(sum(l7, 'vip'))}</b></span><span>订单<b>${fmt(sum(l7, 'orders'))}</b></span><span>收入<b>¥${fmt(sum(l7, 'revenue'))}</b></span>
     <span class="feedline">${f0 ? `最近动态：${pad(new Date(f0.ts).getHours())}:${pad(new Date(f0.ts).getMinutes())} ${f0.nick ? '「' + esc(f0.nick) + '」' : ''}${esc(f0.platform)} ${esc(f0.action)}${f0.result ? ' · ' + esc(f0.result) : ''}` : ''}</span><span class="go">转化详情 ›</span></a>` : ''}`;
+  if (demo) xiaoshasheng.renderShell($('#screen'), 'board', body, true);
+  else $('#screen').innerHTML = top + body;
   draw(); tick(); fixTabs(); const h0 = document.querySelector('.hero h2'), busy0 = fitH(); const dur0 = (h0 && parseFloat(getComputedStyle(h0).getPropertyValue('--dur'))) || 12; PAUSE = Date.now() + (busy0 ? Math.max(9000, dur0 * 1000 + 1500) : 9000); if (!render.done) { render.done = true; countUp(); }
 }
 function draw() {
@@ -503,6 +502,10 @@ if (matchMedia('(hover:hover)').matches) {
     el.style.setProperty('--mx', (x * 100).toFixed(1) + '%'); el.style.setProperty('--my', (y * 100).toFixed(1) + '%');
     el.style.setProperty('--ry', ((x - .5) * k).toFixed(2) + 'deg'); el.style.setProperty('--rx', ((.5 - y) * k).toFixed(2) + 'deg');
   });
+}
+if (typeof xiaoshasheng !== 'undefined') {
+  $('#screen').classList.add('demo-board');
+  xiaoshasheng.renderShell($('#screen'), 'board', undefined, true);
 }
 load(); setInterval(tick, 1000); setInterval(() => { if (!document.hidden) load(); }, 60000);
 </script>
