@@ -14,6 +14,7 @@ import { initLogin, sessionOk, handleLogin } from './login.mjs';
 import { buildWorkbench } from './workbench-data.mjs';
 import { agentChat, agentModels, agentSkills } from './agent-chat.mjs';
 import { agentSessions } from './agent-sessions.mjs';
+import { addAgentProject, browseAgentFolders, listAgentProjects } from './agent-projects.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -21,7 +22,8 @@ const isDemo = W.demo === 'xiaoshasheng';
 const demoName = '小沙僧';
 const demoPhoto = '/static/xiaoshasheng-bar.jpg';
 const demoRoutes = new Set(['/', '/board', '/p', '/api/overview', '/api/episode', '/cover', '/manifest.webmanifest',
-  '/api/agent/models', '/api/agent/skills', '/api/agent/chat', '/api/agent/sessions', '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
+  '/api/agent/models', '/api/agent/skills', '/api/agent/chat', '/api/agent/sessions', '/api/agent/projects', '/api/agent/folders',
+  '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 function dashboardPage(file) {
   const page = fs.readFileSync(path.join(DIR, 'web', file), 'utf8');
@@ -214,7 +216,7 @@ async function overview() {
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x');
   if (isDemo && !demoRoutes.has(u.pathname)) return send(res, 404, { error: '演示没有这个入口' });
-  if (isDemo && u.pathname !== '/api/agent/sessions') {
+  if (isDemo && !['/api/agent/sessions', '/api/agent/projects'].includes(u.pathname)) {
     const method = u.pathname === '/api/agent/chat' ? 'POST' : 'GET';
     if (req.method !== method) return send(res, 405, { error: '请求方法不支持' }, undefined, { allow: method });
   }
@@ -257,9 +259,22 @@ async function handle(req, res) {
         ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']) || (origin && origin !== `http://${host}`)) {
       return send(res, 403, { error: '请从本机打开小沙僧。' });
     }
-    if (u.pathname === '/api/agent/models') return send(res, 200, agentModels());
+    if (u.pathname === '/api/agent/models') return send(res, 200, await agentModels({ refresh: u.searchParams.has('refresh') }));
     if (u.pathname === '/api/agent/skills') return send(res, 200, agentSkills());
     if (u.pathname === '/api/agent/sessions') return agentSessions(req, res, u);
+    if (u.pathname === '/api/agent/projects' || u.pathname === '/api/agent/folders') {
+      try {
+        if (u.pathname.endsWith('/folders')) return send(res, 200, browseAgentFolders(u.searchParams.get('path') ?? ''));
+        if (req.method === 'GET') return send(res, 200, { projects: listAgentProjects() });
+        if (req.method !== 'POST') return send(res, 405, { error: '请求方法不支持' }, undefined, { allow: 'GET, POST' });
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) return send(res, 415, { error: '请从页面提交文件夹。' });
+        const data = await readJson(req, 8192);
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { error: '请选择桌面文件夹。' });
+        return send(res, 201, { project: addAgentProject(data) });
+      } catch (error) {
+        return send(res, error.status || 500, { error: error.status ? error.message : '暂时无法处理桌面文件夹。' });
+      }
+    }
     return agentChat(req, res, { workbench: async ({ calendarDrafts }) => buildWorkbench(await overview(), calendarDrafts) });
   }
   const scheduleRoute = u.pathname === '/api/schedules';

@@ -11,6 +11,8 @@ MAINTENANCE.md
 demo/
 agent-context/sessions.json
 agent-context/sessions.json.*.tmp
+agent-context/projects.json
+agent-context/projects.json.*.tmp
 src/*.local.mjs
 
 .superpowers/

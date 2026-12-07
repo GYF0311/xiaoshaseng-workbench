@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { agentProjectDirectory } from './agent-projects.mjs';
 
 const file = fileURLToPath(new URL('../agent-context/sessions.json', import.meta.url));
 const idPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
@@ -116,11 +117,13 @@ export async function agentSessions(req, res, url) {
       json(res, 200, { sessions });
     } else if (req.method === 'POST') {
       const body = await readBody(req);
+      if (body.projectId != null) agentProjectDirectory(body.projectId);
       const now = new Date().toISOString();
       const session = {
         id: randomUUID(), title: body.title === undefined ? '新对话' : label(body.title, '标题', 80),
         group: groupName(body.group),
-        pinned: true, threadId: null, model: modelSlug(body.model), messages: [], example: false,
+        pinned: body.projectId == null, projectId: body.projectId ?? null, threadId: null,
+        model: modelSlug(body.model), messages: [], example: false,
         createdAt: now, updatedAt: now,
       };
       save([session, ...read()]);
