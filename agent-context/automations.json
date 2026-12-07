@@ -1,0 +1,85 @@
+{
+  "tasks": [
+    {
+      "id": "29b3f7a0-12e7-445f-9e2c-60d51d2cf3fd",
+      "name": "抓热歌定选题",
+      "enabled": true,
+      "schedule": {
+        "type": "weekly",
+        "weekday": 1,
+        "time": "10:00"
+      },
+      "prompt": "根据本周看板和白亮风格整理下一周热歌选题。标明哪些热点仍需人工核实，给出三个开头。",
+      "skillId": null,
+      "projectId": null,
+      "model": "gpt-6.2-sol",
+      "reasoningEffort": "low",
+      "sandbox": "read-only",
+      "createdAt": "2026-12-07T18:17:35.177Z",
+      "enabledAt": "2026-12-07T18:17:35.177Z",
+      "lastRunAt": null,
+      "lastStatus": null
+    },
+    {
+      "id": "988e363b-5914-416b-8158-e86e75488dd0",
+      "name": "拍摄前检查",
+      "enabled": true,
+      "schedule": {
+        "type": "weekly",
+        "weekday": 3,
+        "time": "11:00"
+      },
+      "prompt": "根据目前日历和档案，写一份今天在大吧台拍摄前的执行检查单。",
+      "skillId": null,
+      "projectId": null,
+      "model": "gpt-6.2-sol",
+      "reasoningEffort": "low",
+      "sandbox": "read-only",
+      "createdAt": "2026-12-07T18:17:35.177Z",
+      "enabledAt": "2026-12-07T18:17:35.177Z",
+      "lastRunAt": null,
+      "lastStatus": null
+    },
+    {
+      "id": "392a3575-a429-45e5-a08a-fc4d0b1472c3",
+      "name": "切片整理",
+      "enabled": true,
+      "schedule": {
+        "type": "weekly",
+        "weekday": 4,
+        "time": "14:00"
+      },
+      "prompt": "根据看板和档案，建议三条切片的钩子、出入点与标题。",
+      "skillId": null,
+      "projectId": null,
+      "model": "gpt-6.2-sol",
+      "reasoningEffort": "low",
+      "sandbox": "read-only",
+      "createdAt": "2026-12-07T18:17:35.177Z",
+      "enabledAt": "2026-12-07T18:17:35.177Z",
+      "lastRunAt": null,
+      "lastStatus": null
+    },
+    {
+      "id": "1eac32b4-9611-47b4-bd24-f97a3328ed10",
+      "name": "看板复盘与止损",
+      "enabled": true,
+      "schedule": {
+        "type": "weekly",
+        "weekday": 5,
+        "time": "17:00"
+      },
+      "prompt": "复盘最近一周的看板，列出值得继续的内容、应停止尝试的内容，以及下周一个验证指标。",
+      "skillId": null,
+      "projectId": null,
+      "model": "gpt-6.2-sol",
+      "reasoningEffort": "low",
+      "sandbox": "read-only",
+      "createdAt": "2026-12-07T18:17:35.177Z",
+      "enabledAt": "2026-12-07T18:17:35.177Z",
+      "lastRunAt": null,
+      "lastStatus": null
+    }
+  ],
+  "runs": []
+}

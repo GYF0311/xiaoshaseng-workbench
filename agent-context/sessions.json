@@ -1,0 +1,139 @@
+{
+  "sessions": [
+    {
+      "id": "d148b64a-8b50-42a7-9656-430c8d449b0a",
+      "title": "下周先拍哪四条",
+      "group": "6:3:1 选题与排期",
+      "pinned": true,
+      "threadId": null,
+      "model": null,
+      "createdAt": "2026-12-07T17:57:56.758Z",
+      "updatedAt": "2026-12-07T17:57:56.758Z",
+      "example": true,
+      "messages": [
+        {
+          "id": "97d3b9ca-1482-4acb-83f9-3d11e3526ab4",
+          "prompt": "按 6:3:1 排一下下周四条。",
+          "model": null,
+          "items": [
+            {
+              "itemId": "example",
+              "text": "先排两条歌：大吧台唱《孙大剩》今昔两版，《安定》留给一把吉他。再拍一条热歌点评和一条淘老磁带。6:3:1 按十条算，剩下六条再补四条歌和两条口播。"
+            }
+          ],
+          "activity": [],
+          "done": true,
+          "example": true
+        }
+      ]
+    },
+    {
+      "id": "369408c5-7ec2-41ee-b4a9-e22190ce9015",
+      "title": "两百块去兰州",
+      "group": "吧台口播与脚本",
+      "pinned": false,
+      "threadId": null,
+      "model": null,
+      "createdAt": "2026-12-07T16:57:56.758Z",
+      "updatedAt": "2026-12-07T16:57:56.758Z",
+      "example": true,
+      "messages": [
+        {
+          "id": "55b7e0ea-dcf2-47f6-9ba0-cb29d6ce9894",
+          "prompt": "把两百块去兰州写成五步口播。",
+          "model": null,
+          "items": [
+            {
+              "itemId": "example",
+              "text": "先问观众兜里剩两百块还敢不敢去陌生地方。再讲去了兰州却一度以为是敦煌，说当时先想把路走通，发现认岔地方后才记得开口问路。末尾留一句：现在先问路，到了就唱首歌。"
+            }
+          ],
+          "activity": [],
+          "done": true,
+          "example": true
+        }
+      ]
+    },
+    {
+      "id": "e80d484b-7e08-4a57-8ed0-1b5ecb97e600",
+      "title": "吧台切片复盘",
+      "group": "日常运营与复盘",
+      "pinned": false,
+      "threadId": null,
+      "model": null,
+      "createdAt": "2026-12-07T15:57:56.758Z",
+      "updatedAt": "2026-12-07T15:57:56.758Z",
+      "example": true,
+      "messages": [
+        {
+          "id": "3ac8be49-3beb-46bc-a58f-aec3ce740587",
+          "prompt": "大吧台的副歌值得接着拍吗？",
+          "model": null,
+          "items": [
+            {
+              "itemId": "example",
+              "text": "先对照同样发布时长的几条数据，再做决定。下一条保留同一句副歌，做两种开头，听众能更快听见亮哥的声音。"
+            }
+          ],
+          "activity": [],
+          "done": true,
+          "example": true
+        }
+      ]
+    },
+    {
+      "id": "4ec0a927-c991-4eb6-b43c-08d2884722ed",
+      "title": "苦中作乐的口气",
+      "group": "吧台口播与脚本",
+      "pinned": false,
+      "threadId": null,
+      "model": null,
+      "createdAt": "2026-12-07T14:57:56.758Z",
+      "updatedAt": "2026-12-07T14:57:56.758Z",
+      "example": true,
+      "messages": [
+        {
+          "id": "24c86e01-3d53-43d6-b586-e7f40319fc1d",
+          "prompt": "怎么写搬家不显得卖惨？",
+          "model": null,
+          "items": [
+            {
+              "itemId": "example",
+              "text": "别急着数难处。先说纸箱里装的那几盘磁带，带一句亮哥自己会笑的话，再给观众听一段真正舍不得扔的歌。"
+            }
+          ],
+          "activity": [],
+          "done": true,
+          "example": true
+        }
+      ]
+    },
+    {
+      "id": "30fa0453-ee0b-4a94-9fde-ad89804d98b3",
+      "title": "给《值得》做个小样",
+      "group": "音乐改编与 AI MV",
+      "pinned": false,
+      "threadId": null,
+      "model": null,
+      "createdAt": "2026-12-07T13:57:56.758Z",
+      "updatedAt": "2026-12-07T13:57:56.758Z",
+      "example": true,
+      "messages": [
+        {
+          "id": "09e4192b-eb06-4f7c-97cd-17566ebddad7",
+          "prompt": "给《值得》想一段木吉他小样。",
+          "model": null,
+          "items": [
+            {
+              "itemId": "example",
+              "text": "选副歌的一句，第一遍只用木吉他，第二遍同一句加一个低声部。吧台暖灯下用亮哥的真声试唱，先听句尾有没有更松。"
+            }
+          ],
+          "activity": [],
+          "done": true,
+          "example": true
+        }
+      ]
+    }
+  ]
+}

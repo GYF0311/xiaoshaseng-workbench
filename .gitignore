@@ -8,15 +8,19 @@ scratch/
 state/
 scripts-*.sh
 MAINTENANCE.md
-demo/
-agent-context/sessions.json
+demo/*
+!demo/xiaoshasheng/
+demo/xiaoshasheng/*
+!demo/xiaoshasheng/projects/
+demo/xiaoshasheng/agent-threads.txt
+demo/xiaoshasheng/config.json
+demo/xiaoshasheng/hub.db*
 agent-context/sessions.json.*.tmp
-agent-context/projects.json
 agent-context/projects.json.*.tmp
+agent-context/groups.json.*.tmp
+agent-context/automations.json.*.tmp
+agent-context/settings.json.*.tmp
 src/*.local.mjs
 
 .superpowers/
-agent-context/groups.json
-agent-context/automations.json
-agent-context/settings.json
 agent-context/**/.*.tmp

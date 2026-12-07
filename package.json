@@ -1,10 +1,16 @@
 {
-  "name": "mdldm-maitian",
-  "version": "0.4.0",
-  "description": "麦田：自媒体多平台发布中控与数据监控（B站/抖音/小红书/视频号/YouTube/X）",
+  "name": "xiaoshaseng-workbench",
+  "version": "1.0.0",
+  "description": "小沙僧 · 白亮 AI 运营工作台：多平台内容数据看板 + 本机 Codex 实时对话 Agent（基于麦田开源项目改造）",
   "type": "module",
   "license": "MIT",
   "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node src/demo.mjs",
+    "demo": "node src/demo.mjs",
+    "demo:reset": "node src/demo.mjs --reset",
+    "test": "node --test tests/*.test.mjs"
+  },
   "bin": { "maitian": "src/hub.mjs" },
-  "repository": { "type": "git", "url": "https://github.com/CzzzzzzJ/mdldm-maitian.git" }
+  "repository": { "type": "git", "url": "https://github.com/GYF0311/xiaoshaseng-workbench.git" }
 }

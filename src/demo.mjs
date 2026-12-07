@@ -125,5 +125,15 @@ if (getMeta('xiaoshashengSeed') !== seedVersion) {
   }
 }
 
+const { resolveAgentCodex } = await import('./agent-codex.mjs');
 const { startWeb } = await import('./web.mjs');
-startWeb().once('listening', () => console.log('打开 http://localhost:8788/?key=demo （Ctrl+C 退出）'));
+startWeb().once('listening', () => {
+  const codex = resolveAgentCodex();
+  console.log('打开 http://localhost:8788/?key=demo （Ctrl+C 退出）');
+  if (codex.installed) {
+    const authTip = codex.authenticated ? '已检测到本机登录态，可直接对话' : '未检测到 ~/.codex/auth.json，如需对话请先运行 codex login';
+    console.log(`[小沙僧] 已自动连接本机 Codex：${codex.version}（${codex.executable}）· ${authTip}`);
+  } else {
+    console.log('[小沙僧] 未检测到本机 Codex CLI，看板模拟数据仍可正常演示；安装并登录 Codex 后重启即可直接对话。');
+  }
+});

@@ -6,18 +6,46 @@ import { createInterface } from 'node:readline';
 import { agentContextDir, fail } from './agent-store.mjs';
 import { readAgentSettings } from './agent-settings.mjs';
 
-const bundled = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+const bundledPaths = [
+  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+  path.join(os.homedir(), 'Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'),
+  '/Applications/Codex.app/Contents/Resources/codex',
+  path.join(os.homedir(), 'Applications/Codex.app/Contents/Resources/codex'),
+];
+const commonBinPaths = process.platform === 'win32'
+  ? [path.join(process.env.APPDATA || '', 'npm', 'codex.cmd'), path.join(process.env.LOCALAPPDATA || '', 'Programs', 'codex', 'codex.exe')]
+  : [
+      '/opt/homebrew/bin/codex',
+      '/usr/local/bin/codex',
+      path.join(os.homedir(), '.npm-global/bin/codex'),
+      path.join(os.homedir(), '.volta/bin/codex'),
+      path.join(os.homedir(), '.local/bin/codex'),
+    ];
 export const codexConfigDir = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const versionCache = new Map();
+
+export function hasLocalCodexAuth() {
+  try {
+    const authFile = path.join(codexConfigDir, 'auth.json');
+    return fs.existsSync(authFile) && fs.statSync(authFile).size > 2;
+  } catch {
+    return false;
+  }
+}
 
 export function codexVersion(file) {
   try {
     const stat = fs.statSync(file);
-    fs.accessSync(file, fs.constants.X_OK);
+    if (process.platform !== 'win32') fs.accessSync(file, fs.constants.X_OK);
     if (!stat.isFile()) return null;
     const cached = versionCache.get(file);
     if (cached?.mtime === stat.mtimeMs) return cached.version;
-    const version = execFileSync(file, ['--version'], { encoding: 'utf8', timeout: 3500, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const version = execFileSync(file, ['--version'], {
+      encoding: 'utf8',
+      timeout: 3500,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(file),
+    }).trim();
     if (!/^codex-cli\s+\d/i.test(version)) return null;
     versionCache.set(file, { mtime: stat.mtimeMs, version });
     return version;
@@ -27,14 +55,19 @@ export function codexVersion(file) {
 }
 
 export function resolveAgentCodex(override = readAgentSettings().cliPath) {
-  const candidates = [process.env.CODEX_CLI_PATH, override, bundled, '/opt/homebrew/bin/codex',
-    ...(process.env.PATH || '').split(path.delimiter).filter(Boolean).map(directory => path.resolve(directory, 'codex'))];
+  const pathNames = process.platform === 'win32' ? ['codex.exe', 'codex.cmd', 'codex'] : ['codex'];
+  const pathCandidates = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+    .flatMap(directory => pathNames.map(name => path.resolve(directory, name)));
+  const seen = new Set();
+  const candidates = [process.env.CODEX_CLI_PATH, override, ...bundledPaths, ...commonBinPaths, ...pathCandidates];
   for (const candidate of candidates.filter(Boolean)) {
     const file = path.resolve(candidate);
+    if (seen.has(file)) continue;
+    seen.add(file);
     const version = codexVersion(file);
-    if (version) return { installed: true, executable: file, version };
+    if (version) return { installed: true, executable: file, version, authenticated: hasLocalCodexAuth() };
   }
-  return { installed: false, executable: null, version: null };
+  return { installed: false, executable: null, version: null, authenticated: hasLocalCodexAuth() };
 }
 
 export function disabledMcpArgs(config) {

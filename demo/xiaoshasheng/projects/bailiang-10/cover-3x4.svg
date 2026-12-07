@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024">
+    <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#141414" stroke-opacity=".06"/></pattern></defs>
+    <rect width="100%" height="100%" fill="#f1eee6"/><rect width="100%" height="100%" fill="url(#grid)"/>
+    <rect x="48" y="48" width="210" height="52" rx="6" fill="#ffcf3d" stroke="#141414" stroke-width="3"/>
+    <g font-family="PingFang SC,sans-serif" fill="#141414" font-weight="800"><text x="64" y="83" font-size="27">白亮 · 第 10 期</text>
+    <text x="48" y="477" font-size="88">写给爷爷的《</text><text x="48" y="577" font-size="88">安定》</text>
+    <text x="48" y="970" font-size="32">亮哥的大吧台</text></g>
+    <rect x="48" y="901" width="240" height="10" fill="#ffcf3d"/>
+  </svg>
