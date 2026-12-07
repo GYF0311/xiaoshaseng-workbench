@@ -2,19 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { contextFile, desktopDir, fail, readStore, requiredText, writeStore } from './agent-store.mjs';
 
-const file = fileURLToPath(new URL('../agent-context/projects.json', import.meta.url));
-
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
-}
+const file = contextFile('projects.json');
 
 function folders(relative = '') {
   if (typeof relative !== 'string' || relative.includes('\0') || path.isAbsolute(relative) ||
       relative.split('/').some(part => part.startsWith('.'))) fail(400, '请选择桌面里的文件夹。');
   try {
-    const desktop = fs.realpathSync(path.join(os.homedir(), 'Desktop'));
+    const desktop = fs.realpathSync(desktopDir || path.join(os.homedir(), 'Desktop'));
     const cwd = fs.realpathSync(path.resolve(desktop, relative));
     if (!(cwd === desktop || cwd.startsWith(desktop + path.sep)) || !fs.statSync(cwd).isDirectory()) {
       fail(400, '请选择桌面里的文件夹。');
@@ -43,12 +39,22 @@ export function browseAgentFolders(relative) {
 }
 
 export function listAgentProjects() {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
+  return readStore(file, []);
+}
+
+export function changeAgentProject(method, id, body, detachSessions) {
+  const projects = listAgentProjects();
+  const project = projects.find(row => row.id === id);
+  if (!project) fail(404, '找不到这个工作台项目。');
+  if (method === 'PATCH') {
+    project.name = requiredText(body.name, '项目名称', 100);
+    writeStore(file, projects);
+    return project;
   }
+  const undo = detachSessions(id);
+  try { writeStore(file, projects.filter(row => row.id !== id)); }
+  catch (error) { undo?.(); throw error; }
+  return project;
 }
 
 export function agentProjectDirectory(projectId) {
@@ -62,7 +68,6 @@ export function addAgentProject({ path: relative, name } = {}) {
   const projects = listAgentProjects();
   let created;
   let selected = folder;
-  const temporary = `${file}.${randomUUID()}.tmp`;
   try {
     if (name !== undefined) {
       if (typeof name !== 'string' || !name.trim() || [...name.trim()].length > 100 || /[\/\\:\x00-\x1f]/.test(name) || name.trim().startsWith('.')) {
@@ -78,8 +83,7 @@ export function addAgentProject({ path: relative, name } = {}) {
     const existing = projects.find(project => project.path === selected.relative);
     if (existing) return existing;
     const project = { id: randomUUID(), name: path.basename(selected.cwd), path: selected.relative };
-    fs.writeFileSync(temporary, JSON.stringify([...projects, project], null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-    fs.renameSync(temporary, file);
+    writeStore(file, [...projects, project]);
     return project;
   } catch (error) {
     if (created) {
@@ -88,7 +92,5 @@ export function addAgentProject({ path: relative, name } = {}) {
     if (error.code === 'EEXIST') fail(409, '这里已有同名文件或文件夹，可以直接添加已有文件夹。');
     if (['EACCES', 'EPERM'].includes(error.code)) fail(403, '系统未允许小沙僧在这里创建文件夹。');
     throw error;
-  } finally {
-    fs.rmSync(temporary, { force: true });
   }
 }

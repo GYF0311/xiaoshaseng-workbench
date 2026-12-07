@@ -1,12 +1,10 @@
-import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { agentProjectDirectory } from './agent-projects.mjs';
+import { agentProjectDirectory, listAgentProjects } from './agent-projects.mjs';
+import { agentGroupName, defaultAgentGroups as groups } from './agent-groups.mjs';
+import { contextFile, fail, idPattern, readAgentBody, readStore, requiredText, writeStore } from './agent-store.mjs';
 
-const file = fileURLToPath(new URL('../agent-context/sessions.json', import.meta.url));
-const idPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+const file = contextFile('sessions.json');
 const inProgress = new Set();
-const groups = ['日常运营与复盘', '6:3:1 选题与排期', '吧台口播与脚本', '音乐改编与 AI MV'];
 
 const samples = [
   ['下周先拍哪四条', groups[1], '按 6:3:1 排一下下周四条。', '先排两条歌：大吧台唱《孙大剩》今昔两版，《安定》留给一把吉他。再拍一条热歌点评和一条淘老磁带。6:3:1 按十条算，剩下六条再补四条歌和两条口播。'],
@@ -16,26 +14,12 @@ const samples = [
   ['给《值得》做个小样', groups[3], '给《值得》想一段木吉他小样。', '选副歌的一句，第一遍只用木吉他，第二遍同一句加一个低声部。吧台暖灯下用亮哥的真声试唱，先听句尾有没有更松。'],
 ];
 
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
-}
-
 function save(sessions) {
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    fs.writeFileSync(temporary, JSON.stringify({ sessions }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-    fs.renameSync(temporary, file);
-  } finally {
-    fs.rmSync(temporary, { force: true });
-  }
+  writeStore(file, { sessions });
 }
 
 function read() {
-  let source;
-  try {
-    source = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+  const store = readStore(file, () => {
     const now = Date.now();
     const sessions = samples.map(([title, group, prompt, text], i) => {
       const date = new Date(now - i * 3600e3).toISOString();
@@ -44,11 +28,17 @@ function read() {
         messages: [{ id: randomUUID(), prompt, model: null, items: [{ itemId: 'example', text }], activity: [], done: true, example: true }] };
     });
     save(sessions);
-    return sessions;
-  }
-  const store = JSON.parse(source);
+    return { sessions };
+  });
   if (!Array.isArray(store?.sessions)) throw new Error('Invalid session store');
   return store.sessions;
+}
+
+export function migrateAgentSessions(field, previous, replacement) {
+  const before = read();
+  if (!before.some(row => row[field] === previous)) return;
+  save(before.map(row => row[field] === previous ? { ...row, [field]: replacement } : row));
+  return () => save(before);
 }
 
 function find(sessions, id) {
@@ -62,37 +52,10 @@ export function getAgentSession(id) {
   return find(read(), id);
 }
 
-function label(value, name, maxLength) {
-  if (typeof value !== 'string' || !value.trim() || value.trim().length > maxLength) fail(400, `${name}请填 1–${maxLength} 个字。`);
-  return value.trim();
-}
-
 function modelSlug(model) {
   if (model == null || model === '') return null;
   if (typeof model !== 'string' || !/^[a-z\d][a-z\d._-]{0,95}$/i.test(model)) fail(400, '模型名称无效。');
   return model;
-}
-
-function groupName(group) {
-  if (group === undefined || group === '') return groups[0];
-  if (!groups.includes(group)) fail(400, '请选择已有的会话分组。');
-  return group;
-}
-
-async function readBody(req) {
-  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) fail(415, '请发送 JSON。');
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > 8192) fail(413, '会话资料太长。');
-    chunks.push(chunk);
-  }
-  try {
-    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
-  } catch {}
-  fail(400, '会话请求格式有误。');
 }
 
 function json(res, status, data) {
@@ -116,12 +79,12 @@ export async function agentSessions(req, res, url) {
       }
       json(res, 200, { sessions });
     } else if (req.method === 'POST') {
-      const body = await readBody(req);
+      const body = await readAgentBody(req);
       if (body.projectId != null) agentProjectDirectory(body.projectId);
       const now = new Date().toISOString();
       const session = {
-        id: randomUUID(), title: body.title === undefined ? '新对话' : label(body.title, '标题', 80),
-        group: groupName(body.group),
+        id: randomUUID(), title: body.title === undefined ? '新对话' : requiredText(body.title, '标题', 80),
+        group: agentGroupName(body.group, { useDefault: !Object.hasOwn(body, 'group') }),
         pinned: body.projectId == null, projectId: body.projectId ?? null, threadId: null,
         model: modelSlug(body.model), messages: [], example: false,
         createdAt: now, updatedAt: now,
@@ -129,11 +92,15 @@ export async function agentSessions(req, res, url) {
       save([session, ...read()]);
       json(res, 201, { session });
     } else if (req.method === 'PATCH') {
-      const body = await readBody(req);
+      const body = await readAgentBody(req);
       const sessions = read();
       const session = find(sessions, url.searchParams.get('id'));
-      if (body.title !== undefined) session.title = label(body.title, '标题', 80);
-      if (body.group !== undefined) session.group = groupName(body.group);
+      if (body.title !== undefined) session.title = requiredText(body.title, '标题', 80);
+      if (body.group !== undefined) session.group = agentGroupName(body.group);
+      if (body.projectId !== undefined) {
+        if (body.projectId !== null) agentProjectDirectory(body.projectId);
+        session.projectId = body.projectId;
+      }
       if (body.pinned !== undefined) {
         if (typeof body.pinned !== 'boolean') fail(400, '置顶值无效。');
         session.pinned = body.pinned;
@@ -154,6 +121,20 @@ export async function agentSessions(req, res, url) {
   } catch (error) {
     json(res, error.status || 500, { error: error.status ? error.message : '暂时读写不了本机对话。' });
   }
+}
+
+export function sessionFromAutomation(run) {
+  const sessions = read();
+  const existing = sessions.find(session => session.automationRunId === run.id);
+  if (existing) return existing;
+  const date = new Date().toISOString();
+  const projectId = listAgentProjects().some(row => row.id === run.projectId) ? run.projectId : null;
+  const session = { id: randomUUID(), automationRunId: run.id, title: run.name, group: null, projectId,
+    pinned: false, threadId: run.threadId, model: run.model, reasoningEffort: run.reasoningEffort,
+    createdAt: date, updatedAt: date, example: false, messages: [{ id: randomUUID(), prompt: run.prompt, model: run.model,
+      reasoningEffort: run.reasoningEffort, items: run.items, activity: run.activity || [], done: true }] };
+  save([session, ...sessions]);
+  return session;
 }
 
 export function beginAgentTurn(id, expectedThreadId, prompt, { model, reasoningEffort, sandbox }) {

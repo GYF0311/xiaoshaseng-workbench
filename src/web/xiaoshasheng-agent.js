@@ -26,6 +26,8 @@ const xiaoshashengAgent = (() => {
     folder: icon('M3 6h7l2 2h9v11H3z'),
     chat: icon('M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-4A7.5 7.5 0 1 1 20 11.5z'),
     pin: icon('m15 3 6 6-4 1-3 5-3 .5L6 11l.5-3 5-3 1-2ZM10 14l-6 6'),
+    edit: icon('m4 16 11-11 4 4L8 20H4zm9-9 4 4M4 20h16'),
+    upload: icon('M12 16V4M7 9l5-5 5 5M4 14v6h16v-6'),
     trash: icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'),
     left: icon('M3 5h18v14H3zM9 5v14'),
     right: icon('M3 5h18v14H3zM15 5v14'),
@@ -53,6 +55,8 @@ const xiaoshashengAgent = (() => {
     sessionError: '',
     sessionId: null,
     projects: [],
+    groups: [],
+    group: null,
     projectId: null,
     search: '',
     leftClosed: false,
@@ -72,6 +76,7 @@ const xiaoshashengAgent = (() => {
   let folderMode;
   let folderPath = '';
   let renderPending;
+  let loadedDefaults = false;
 
   function profileRatio() {
     const entries = xiaoshasheng.plans();
@@ -122,6 +127,36 @@ const xiaoshashengAgent = (() => {
   function saveSession(session) {
     state.sessions = [session, ...(state.sessions || []).filter(row => row.id !== session.id)];
     drawHistory();
+  }
+
+  async function loadGroups() {
+    state.groups = (await api('/api/agent/groups')).groups;
+    drawHistory();
+  }
+
+  async function refreshSkills() {
+    state.skills = (await api('/api/agent/skills')).skills;
+    if (!state.skills.some(skill => skill.id === state.selectedSkill)) state.selectedSkill = '';
+    drawSkills();
+    updateControls();
+  }
+
+  function selectSkill(skill) {
+    state.selectedSkill = skill.id;
+    const input = mounted.querySelector('[data-agent-input]');
+    input.value = state.draft || '用「' + skillLabel(skill) + '」帮我';
+    state.draft = input.value;
+    updateControls();
+    requestAnimationFrame(() => input.focus());
+  }
+
+  async function applySavedSettings(settings) {
+    try { localStorage.removeItem(modelKey); localStorage.removeItem(effortKey); } catch {}
+    await loadCatalog(true);
+    state.sandbox = settings.defaultSandbox;
+    state.model = modelsForUI().find(model => model.slug === settings.defaultModel)?.slug || state.model;
+    state.effort = settings.defaultEffort;
+    updateControls();
   }
 
   async function loadProjects() {
@@ -207,6 +242,11 @@ const xiaoshashengAgent = (() => {
     drawHistory();
     sessionRequest = api(sessionEndpoint()).then(data => {
       state.sessions = data.sessions;
+      const current = currentSession();
+      if (current) {
+        state.projectId = current.projectId || null;
+        state.group = current.group || null;
+      }
       const previous = readStorage(sessionKey);
       if (previous && !state.sessionId && !state.draft && mounted?.isConnected) selectSession(previous);
     }).catch(error => {
@@ -224,10 +264,11 @@ const xiaoshashengAgent = (() => {
       activity: new Map((turn.activity || []).map(activity => [activity.id, activity])) };
   }
 
-  function selectSession(id, projectId = null) {
+  function selectSession(id, projectId = null, group = null) {
     const session = state.sessions?.find(row => row.id === id);
     state.sessionId = session?.id || null;
     state.projectId = session?.projectId || projectId;
+    state.group = session?.group || group;
     try {
       if (session) localStorage.setItem(sessionKey, session.id);
       else localStorage.removeItem(sessionKey);
@@ -237,7 +278,7 @@ const xiaoshashengAgent = (() => {
     if (session && state.active?.sessionId === session.id && !state.active.saved) state.messages.push(state.active);
     const preferred = session?.model || readStorage(modelKey);
     if (modelsForUI().some(model => model.slug === preferred)) state.model = preferred;
-    state.effort = session?.reasoningEffort || (session ? '' : readStorage(effortKey) || '');
+    state.effort = session?.reasoningEffort || readStorage(effortKey) || state.catalog?.defaultEffort || '';
     state.draft = '';
     state.selectedSkill = '';
     mounted.querySelector('[data-agent-input]').value = '';
@@ -266,23 +307,28 @@ const xiaoshashengAgent = (() => {
       </button>
       <div class="agent-history-actions">
         <button type="button" class="agent-icon" data-agent-pin="${esc(session.id)}" title="${session.pinned ? '取消置顶' : '置顶'}" aria-label="${session.pinned ? '取消置顶' : '置顶'} ${esc(session.title)}">${icons.pin}</button>
+        <button type="button" class="agent-icon" data-agent-session-edit="${esc(session.id)}" title="管理会话" aria-label="管理会话 ${esc(session.title)}">${icons.edit}</button>
         <button type="button" class="agent-icon" data-agent-delete="${esc(session.id)}" title="删除" aria-label="删除 ${esc(session.title)}">${icons.trash}</button>
       </div>
     </div>`;
     const section = (name, icon, rows) => rows.length ? `<section class="agent-history-group"><h3>${icon}${name}</h3>${rows.map(row).join('')}</section>` : '';
     const regular = filtered.filter(session => !session.projectId && !session.pinned);
-    const groupsByTime = [...new Set(regular.map(session => session.group))];
     const projects = state.projects.filter(project => !query || project.name.toLowerCase().includes(query) ||
       filtered.some(session => session.projectId === project.id));
+    const topics = state.groups.filter(group => !query || group.name.toLowerCase().includes(query) || regular.some(session => session.group === group.name));
+    const grouping = (kind, item, rows, active) => `<section class="agent-history-group agent-project">
+      <div class="agent-group-row">
+        <button type="button" class="agent-project-open${active ? ' current' : ''}" data-agent-${kind}="${esc(item.id)}"
+          title="${esc(item.path ? '桌面 / ' + item.path : item.name)}">${icons.folder}<span>${esc(item.name)}</span></button>
+        <button type="button" class="agent-icon" data-agent-${kind}-edit="${esc(item.id)}" title="管理" aria-label="管理${kind === 'project' ? '项目' : '专题'} ${esc(item.name)}">${icons.edit}</button>
+      </div>${rows.map(row).join('')}</section>`;
     list.innerHTML = section('置顶', icons.pin, filtered.filter(session => session.pinned)) +
-      projects.map(project => `<section class="agent-history-group agent-project">
-        <button type="button" class="agent-project-open${project.id === state.projectId ? ' current' : ''}" data-agent-project="${esc(project.id)}" title="桌面 / ${esc(project.path)}">
-          ${icons.folder}<span>${esc(project.name)}</span>${icons.plus}
-        </button>${filtered.filter(session => session.projectId === project.id && !session.pinned).map(row).join('')}</section>`).join('') +
-      groupsByTime.map(group => section(esc(group), icons.folder, regular.filter(session => session.group === group))).join('') +
-      (!filtered.length && !projects.length ? `<p class="agent-history-note">${query ? '没有找到匹配的会话或项目' : '还没有对话'}</p>` : '');
-
+      projects.map(project => grouping('project', project, filtered.filter(session => session.projectId === project.id && !session.pinned), project.id === state.projectId)).join('') +
+      topics.map(group => grouping('group', group, regular.filter(session => session.group === group.name), !state.projectId && state.group === group.name)).join('') +
+      section('未归类', icons.chat, regular.filter(session => !state.groups.some(group => group.name === session.group))) +
+      (!filtered.length && !projects.length && !topics.length ? `<p class="agent-history-note">${query ? '没有找到匹配的会话或项目' : '还没有对话'}</p>` : '');
   }
+
 
   function view() {
     return `<div class="grid agent-grid" id="xiaoshasheng-agent">
@@ -295,12 +341,11 @@ const xiaoshashengAgent = (() => {
           <span>项目 / 专题</span>
           <button type="button" class="agent-icon" data-agent-add-folder aria-label="添加桌面文件夹" title="添加桌面文件夹">${icons.folder}</button>
           <button type="button" class="agent-icon" data-agent-create-folder aria-label="新建文件夹" title="新建文件夹">${icons.plus}</button>
+          <button type="button" class="agent-icon" data-agent-create-group aria-label="新建专题" title="新建专题">${icons.edit}</button>
         </div>
         <p class="agent-error agent-project-error" data-agent-project-error></p>
         <div class="agent-history-list" data-agent-history-list></div>
-        <details class="agent-automation"><summary>${icons.clock}<b>自动化</b></summary>
-          <ul class="agent-weekly"><li><b>周一</b> 抓热歌、定选题</li><li><b>周三</b> 大吧台拍摄</li><li><b>周四</b> AI 切片</li><li><b>周五</b> 看数据复盘</li></ul><small>每周计划</small>
-        </details>
+        <button class="agent-sidebar-entry agent-settings-button" type="button" data-agent-automations>${icons.clock}自动化</button>
         <button class="agent-sidebar-entry agent-settings-button" type="button" data-agent-settings>${icons.settings}设置</button>
       </aside>
       <section class="panel agent-chat" aria-label="对话">
@@ -341,7 +386,10 @@ const xiaoshashengAgent = (() => {
         </div>
         <section class="agent-monitor" data-agent-ratio aria-label="内容配比">${profileRatio()}</section>
         <section class="agent-reference agent-catalog" id="agent-toolbox" tabindex="-1" aria-label="专属能力">
-          <div class="ph"><h3>专属能力</h3><span class="note" data-agent-skill-count></span></div>
+          <div class="ph"><h3>专属能力</h3><span class="note" data-agent-skill-count></span>
+            <button class="agent-icon" type="button" data-agent-skill-new aria-label="新建技能" title="新建技能">${icons.plus}</button>
+            <button class="agent-icon" type="button" data-agent-skill-import aria-label="导入 .md" title="导入 .md">${icons.upload}</button>
+          </div>
           <div data-agent-catalog></div>
         </section>
       </aside>
@@ -355,9 +403,10 @@ const xiaoshashengAgent = (() => {
           <button class="btn pri" type="submit" data-agent-folder-confirm disabled></button>
         </form>
       </dialog>
-      <dialog class="panel agent-settings" data-agent-dialog aria-label="小沙僧设置">
-        <div class="ph"><h3>小沙僧设置</h3><button class="btn" type="button" data-agent-settings-close>关闭</button></div>
-        <div data-agent-settings-content></div>
+      <input type="file" hidden data-manage-skill-file accept=".md,text/markdown">
+      <dialog class="panel agent-settings agent-manage-dialog" data-manage-dialog aria-labelledby="agent-manage-title">
+        <div class="ph"><h3 id="agent-manage-title"></h3><button class="btn" type="button" data-manage-action="close">关闭</button></div>
+        <div data-manage-content></div><p class="agent-error" data-manage-error aria-live="polite"></p>
       </dialog>
     </div>`;
   }
@@ -368,7 +417,12 @@ const xiaoshashengAgent = (() => {
     updateControls();
     catalogRequest = Promise.allSettled([api('/api/agent/models' + (refresh ? '?refresh=1' : '')), api('/api/agent/skills')]).then(([models, skills]) => {
       state.catalog = models.status === 'fulfilled' ? models.value : null;
-      state.catalogError = models.status === 'rejected' ? models.reason.message : '';
+      state.catalogError = models.status === 'rejected' ? models.reason.message : models.value.catalogError || '';
+      if (!loadedDefaults && state.catalog) {
+        loadedDefaults = true;
+        state.sandbox = state.catalog.defaultSandbox || state.sandbox;
+        state.effort ||= state.catalog.defaultEffort;
+      }
       state.skills = skills.status === 'fulfilled' ? skills.value.skills : null;
       state.skillError = skills.status === 'rejected' ? skills.reason.message : '';
       const modelsForChoice = modelsForUI();
@@ -590,6 +644,7 @@ const xiaoshashengAgent = (() => {
         </details>` : ''}
         <div class="agent-reply-text">${replyMarkup(replyText(turn))}</div>
         ${turn.error ? `<p class="agent-error">${esc(turn.error)}</p>
+          ${turn.detail ? `<small class="agent-error-detail">${esc(turn.detail)}</small>` : ''}
           <button class="btn" type="button" data-agent-retry-turn="${i}" ${state.active ? 'disabled' : ''}>重试这条消息</button>` : ''}
         ${completed && replyText(turn) ? `<div class="btns agent-reply-actions">
           <button class="btn" type="button" data-agent-copy="${i}">复制内容</button>
@@ -617,7 +672,7 @@ const xiaoshashengAgent = (() => {
     if (type === 'delta' && typeof data.text === 'string') turn.items.set(itemId, (turn.items.get(itemId) || '') + data.text);
     if (type === 'message' && typeof data.text === 'string') turn.items.set(itemId, data.text);
     if (type === 'error') {
-      throw Object.assign(new Error(data.message || '这次对话没能完成。'), { code: data.code });
+      throw Object.assign(new Error(data.message || '这次对话没能完成。'), { code: data.code, detail: data.detail });
     }
     if (type === 'done') {
       turn.done = true;
@@ -636,7 +691,7 @@ const xiaoshashengAgent = (() => {
   async function readEvents(response, turn) {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw Object.assign(new Error(error.error || `请求失败（${response.status}）`), { code: error.code });
+      throw Object.assign(new Error(error.error || `请求失败（${response.status}）`), { code: error.code, detail: error.detail });
     }
     if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) throw new Error('这次没有收到回复，可以再试一次。');
     const reader = response.body.getReader();
@@ -697,7 +752,9 @@ const xiaoshashengAgent = (() => {
     updateControls();
     try {
       if (!turn.sessionId) {
-        const { session } = await sessionChange('POST', '', { title: sessionTitle(prompt), group: sessionGroup(prompt, selectedSkill), model: turn.model, projectId: turn.projectId });
+        const inferredGroup = sessionGroup(prompt, selectedSkill);
+        const group = state.group || state.groups.find(row => row.name === inferredGroup)?.name || null;
+        const { session } = await sessionChange('POST', '', { title: sessionTitle(prompt), group, model: turn.model, projectId: turn.projectId });
         turn.sessionId = session.id;
         if (state.active !== turn) return;
         saveSession(session);
@@ -717,6 +774,7 @@ const xiaoshashengAgent = (() => {
       await readEvents(response, turn);
     } catch (error) {
       turn.error = turn.controller.signal.aborted ? '已停止' : error.message;
+      turn.detail = error.detail;
       if (error.code === 'model_unavailable') {
         if (mounted?.isConnected && state.sessionId === turn.sessionId && !state.draft) {
           state.draft = prompt;
@@ -798,6 +856,22 @@ const xiaoshashengAgent = (() => {
     if (!state.catalog && !state.catalogError) loadCatalog();
     if (!state.sessions && !state.sessionError) loadSessions();
     loadProjects();
+    loadGroups().catch(error => toast(error.message));
+    xiaoshashengManagers.mount(root, {
+      getGroups: () => state.groups, getProjects: () => state.projects, getSkills: () => state.skills || [],
+      refreshSkills, chooseSkill: selectSkill, syncSettings: applySavedSettings,
+      refreshHistory: () => Promise.all([loadProjects(), loadGroups(), loadSessions()]),
+      updateSession: session => {
+        saveSession(session);
+        if (session.id === state.sessionId) {
+          state.projectId = session.projectId;
+          state.group = session.group;
+          drawHistory();
+          updateControls();
+        }
+      },
+      openSession: session => { saveSession(session); selectSession(session.id); },
+    });
     drawHistory();
     const search = root.querySelector('[data-agent-search]');
     search.value = state.search;
@@ -845,9 +919,11 @@ const xiaoshashengAgent = (() => {
         const panel = root.querySelector('[data-agent-option-panel]');
         (panel?.querySelector('button:not([disabled])') || panel || root.querySelector(`[data-agent-picker="${picker}"]`))?.focus();
       } else if (button.dataset.agentModel != null) {
-        state.model = button.dataset.agentModel;
-        state.effort = '';
-        try { localStorage.setItem(modelKey, state.model); localStorage.removeItem(effortKey); } catch {}
+        const choice = modelsForUI().find(model => model.slug === button.dataset.agentModel);
+        const previous = activeEffort(modelsForUI().find(model => model.slug === state.model));
+        state.model = choice.slug;
+        state.effort = choice.reasoningEfforts.includes(previous) ? previous : choice.defaultReasoningEffort;
+        try { localStorage.setItem(modelKey, state.model); localStorage.setItem(effortKey, state.effort); } catch {}
         closePicker('model');
       } else if (button.dataset.agentEffort != null) {
         state.effort = button.dataset.agentEffort;
@@ -862,6 +938,19 @@ const xiaoshashengAgent = (() => {
         folderDialog().close();
       } else if (button.dataset.agentBrowse != null) {
         browseFolders(button.dataset.agentBrowse);
+      } else if (button.matches('[data-agent-create-group]')) {
+        xiaoshashengManagers.openEntity('groups');
+      } else if (button.dataset.agentProjectEdit != null || button.dataset.agentGroupEdit != null) {
+        const project = button.dataset.agentProjectEdit != null;
+        const id = button.dataset.agentProjectEdit || button.dataset.agentGroupEdit;
+        const item = (project ? state.projects : state.groups).find(row => row.id === id);
+        if (item) xiaoshashengManagers.openEntity(project ? 'projects' : 'groups', item);
+      } else if (button.dataset.agentGroup != null) {
+        const group = state.groups.find(row => row.id === button.dataset.agentGroup);
+        if (group) { selectSession(null, null, group.name); input.focus(); }
+      } else if (button.dataset.agentSessionEdit != null) {
+        const session = state.sessions?.find(row => row.id === button.dataset.agentSessionEdit);
+        if (session) xiaoshashengManagers.openSession(session);
       } else if (button.dataset.agentProject != null) {
         selectSession(null, button.dataset.agentProject);
         input.focus();
@@ -892,20 +981,15 @@ const xiaoshashengAgent = (() => {
         state.rightClosed = !state.rightClosed;
         updateControls();
       } else if (button.matches('[data-agent-skills-jump]')) {
-        state.rightClosed = false;
-        updateControls();
-        root.querySelector('#agent-toolbox').focus();
+        xiaoshashengManagers.openSkills();
+      } else if (button.matches('[data-agent-skill-new]')) {
+        xiaoshashengManagers.openSkill();
+      } else if (button.matches('[data-agent-skill-import]')) {
+        xiaoshashengManagers.pickFile();
+      } else if (button.matches('[data-agent-automations]')) {
+        xiaoshashengManagers.openAutomations().catch(error => toast(error.message));
       } else if (button.matches('[data-agent-settings]')) {
-        const engine = state.catalog?.engine;
-        const dialog = root.querySelector('[data-agent-dialog]');
-        dialog.querySelector('[data-agent-settings-content]').innerHTML = `<dl class="kv">
-          <dt>对话</dt><dd>${engine?.connected ? '可用' : engine?.installed ? '等待首次使用' : '暂不可用'}</dd>
-          <dt>默认模型</dt><dd>${esc(state.catalog?.defaultModel || '未配置')}</dd>
-          <dt>专属能力</dt><dd>${state.skills?.length ?? '–'} 项</dd>
-        </dl>`;
-        dialog.showModal();
-      } else if (button.matches('[data-agent-settings-close]')) {
-        root.querySelector('[data-agent-dialog]').close();
+        xiaoshashengManagers.openSettings().catch(error => toast(error.message));
       } else if (button.matches('[data-agent-retry-sessions]')) {
         loadSessions().then(updateControls);
       } else if (button.dataset.agentInsert != null) {
@@ -931,14 +1015,8 @@ const xiaoshashengAgent = (() => {
         state.selectedSkill = '';
         updateControls();
       } else if (button.dataset.agentSkill != null) {
-        const skill = state.skills.find(skill => skill.id === button.dataset.agentSkill);
-        if (!skill) return;
-        state.selectedSkill = skill.id;
-        input.value = state.draft || `用「${skillLabel(skill)}」帮我`;
-        state.draft = input.value;
-        input.focus();
-        input.setSelectionRange(input.value.length, input.value.length);
-        updateControls();
+        const skill = state.skills?.find(row => row.id === button.dataset.agentSkill);
+        if (skill) xiaoshashengManagers.openSkill(skill);
       } else if (button.dataset.agentCopy != null) {
         const turn = state.messages[button.dataset.agentCopy];
         try {

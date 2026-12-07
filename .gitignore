@@ -16,3 +16,7 @@ agent-context/projects.json.*.tmp
 src/*.local.mjs
 
 .superpowers/
+agent-context/groups.json
+agent-context/automations.json
+agent-context/settings.json
+agent-context/**/.*.tmp
