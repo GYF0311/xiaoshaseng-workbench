@@ -1,8 +1,8 @@
 # 小沙僧 · 白亮 AI 运营工作台
 
-运行 `node src/demo.mjs`，打开 [本地演示](http://localhost:8788/?key=demo)。大屏、日历和档案沿用麦田的原有页面，数据用本地样例。小沙僧的对话、人设体检、排期和换图也在本地演示，无需平台登录或大模型接口。
+运行 `node src/demo.mjs`，打开 [本地演示](http://localhost:8788/?key=demo)。工作台的运营数据用本地样例。小沙僧读取白亮的人设和业务资料，并通过已登录的本机 Codex CLI 对话。模型随本机可用列表更新，访问权限默认是只读分析。
 
-`node src/demo.mjs --reset` 可重建大屏和档案的演示数据。Agent 加进日历的选题和替换的人设图保存在当前浏览器。
+`node src/demo.mjs --reset` 可重建演示数据。小沙僧的会话保存在 `agent-context/sessions.json`，加入日历的选题和替换的人设图保存在当前浏览器。
 
 ## 上游项目 · 麦田
 

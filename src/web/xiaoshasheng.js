@@ -2,8 +2,11 @@ const xiaoshasheng = (() => {
   const tabs = [
     ['/', '大屏', 'board'],
     ['/p#/agent', '小沙僧', 'agent'],
+    ['/p#/traffic', '流量', 'traffic'],
     ['/p#/calendar', '日历', 'calendar'],
+    ['/p#/convert', '转化', 'convert'],
     ['/p#/archive', '档案', 'archive'],
+    ['/p#/system', '系统', 'system'],
   ];
 
   const platformNames = { netease: '网易云音乐', qqmusic: 'QQ音乐', weibo: '微博' };
@@ -15,22 +18,6 @@ const xiaoshasheng = (() => {
   const publishPlatforms = ['douyin', 'channels', 'xhs', 'bilibili', 'netease'];
   const cardPlatforms = ['douyin', 'netease', 'channels', 'xhs', 'bilibili', 'qqmusic'];
   const fanPlatforms = [...cardPlatforms, 'weibo'];
-
-  const boardDiagnostics = [
-    ['评论', '近 10 条视频里，63.2% 的评论是正向的。网易云历史基准为 60.6%，继续保留亮哥的自嘲和松弛感。'],
-    ['选题', '演示的下一轮排 10 条：6 条唱歌，3 条口播或点评，1 条日常。'],
-    ['完播', '大吧台《孙大剩》的副歌切片最容易让人听完。下一条用旧现场接今天的同一句。'],
-    ['观众', '模拟观众里陕西、甘肃占比排在最前，继续在西安拍，把兰州故事接上。'],
-  ];
-
-  const platformPlans = {
-    douyin: ['重启新号', '先到 1 万，再冲 10 万'],
-    netease: ['已有评论', '139,884 条'],
-    channels: ['下条', '吧台口播完整版'],
-    xhs: ['下条', '旧现场和今天的副歌'],
-    bilibili: ['下条', '今昔对唱幕后'],
-    qqmusic: ['备选入库', '《值得》木吉他小样'],
-  };
 
   function topbar(active, clock = '') {
     return `<header class="top xss-topbar"><a class="logo" href="/">小沙僧</a><div class="tag">白亮 AI 运营工作台</div>
@@ -50,13 +37,20 @@ const xiaoshasheng = (() => {
     return [];
   }
 
+  function validDay(day) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    const date = new Date(day + 'T00:00:00Z');
+    return Number.isFinite(+date) && date.toISOString().slice(0, 10) === day;
+  }
+
   function addPlans(entries) {
     const saved = plans();
     const count = saved.length;
-    for (const { title, kind, body, offset } of entries) {
+    for (const { title, kind, body, offset, day: scheduledDay } of entries) {
       const day = new Date();
       day.setDate(day.getDate() + (Number.isInteger(offset) && offset >= 0 ? offset : 1));
-      const dateKey = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+      const defaultDay = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+      const dateKey = validDay(scheduledDay) ? scheduledDay : defaultDay;
       if (saved.some(row => row.day === dateKey && row.title === title)) continue;
       saved.push({ id: crypto.randomUUID(), day: dateKey, title, kind, body });
     }
@@ -64,5 +58,5 @@ const xiaoshasheng = (() => {
     return saved.length - count;
   }
 
-  return { platformNames, platformLogos, publishPlatforms, cardPlatforms, fanPlatforms, boardDiagnostics, platformPlans, topbar, plans, addPlans };
+  return { platformNames, platformLogos, publishPlatforms, cardPlatforms, fanPlatforms, topbar, plans, addPlans };
 })();

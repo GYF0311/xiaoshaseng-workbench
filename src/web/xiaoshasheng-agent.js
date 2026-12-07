@@ -1,59 +1,39 @@
 const xiaoshashengAgent = (() => {
   const defaultPhoto = '/static/xiaoshasheng-bar.jpg';
   const photoKey = 'xiaoshasheng.agent.photo';
-  const skillKey = 'xiaoshasheng.agent.skills';
-  const defaults = { ratio: true, tone: true, quote: false };
+  const modelKey = 'xiaoshasheng.agent.model';
+  const effortKey = 'xiaoshasheng.agent.effort';
+  const sessionKey = 'xiaoshasheng.agent.session';
+  const groups = {
+    review: '日常运营与复盘', plan: '6:3:1 选题与排期',
+    script: '吧台口播与脚本', music: '音乐改编与 AI MV',
+  };
+  const effortNames = { none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: '超高' };
   const lanes = ['音乐主线', '口播与音乐点评', 'Vlog 与挑战'];
-  const ratioTarget = [60, 30, 10];
-  const scriptSteps = ['一个问题', '一个真实场景', '当时怎么想', '哪件事改了主意', '现在怎么选'];
   const prompts = [
-    '按 6:3:1 生成下周 4 条拍摄选题',
-    '写一条大吧台口播采访脚本（200 块去兰州）',
-    '挑一首老歌给出白亮声线 AI 改编方案',
-    '体检我这段文案，看有没有偏离亮哥人设',
+    '介绍一下你自己，以及你能帮亮哥做哪些事',
+    '结合现在大屏、流量和档案里的数据，帮我做一次复盘和止损建议',
+    '看一眼日历当前排期，按 6:3:1 给我补下周 4 条拍摄选题',
+    '用兜里 200 块去兰州的故事，按 5 步法写一条大吧台口播脚本',
   ];
-  const switches = [
-    ['ratio', '严格锁定 6:3:1'],
-    ['tone', '禁止卖惨校验'],
-    ['quote', '自动带入热评金句'],
-  ];
-  const stories = [
-    {
-      title: '童年柴房金箍棒与《孙大剩》', keys: /柴房|金箍棒|孙大剩|童年/,
-      lines: ['你小时候拿过什么东西，当自己是孙悟空？', '在柴房里，我拿根棍子当过金箍棒。场地不大，戏还挺足。', '当时觉得有根棍子就够了，哪儿都能闯。', '后来写《孙大剩》，发现记得最清楚的还是柴房里的那个自己。', '现在我把那根棍子写进歌里。来，先听一段副歌。'],
-    },
-    {
-      title: '兜里 200 块去兰州', keys: /兰州|敦煌|两百|200|二百/,
-      lines: ['兜里只剩两百块，你敢去一个没去过的地方吗？', '我带着两百块去了兰州，闹了个笑话，一度以为到了敦煌。', '那会儿先惦记把路走通。兜里钱少，脑子里的地图倒敢画挺大。', '发现地方认岔了，我才想起应该先问问当地人。', '现在遇到没走过的路，我先问路，再出发。到了就找个地方唱首歌。'],
-    },
-    {
-      title: '10 年搬家 24 次与 500 张吃灰专辑', keys: /搬家|24\s*次|500\s*张|吃灰|灵魂不死/,
-      lines: ['你搬家的时候，有什么舍不得扔？', '十年搬了二十四次，五百张吃灰的专辑还是跟着我走。', '打包的时候也嫌它们占地方。真要扔，又会挨张翻回去。', '箱子来回装，我渐渐明白自己舍不得的是那些做歌的日子。', '我现在把喜欢的歌接着唱。墙上的话还是那句，灵魂不死，音乐不断。'],
-    },
-    {
-      title: '写给爷爷的《安定》', keys: /安定|爷爷/,
-      lines: ['你会想把哪首歌唱给家里人？', '我给爷爷写过一首《安定》。今天就在这儿，一把木吉他唱给你听。', '想说的话一多，当面倒容易卡壳。我想先唱一句试试。', '给爷爷写歌这件事，让我开始琢磨哪一句值得留下来。', '现在我愿意把声音放轻一点。听到副歌，你要是想起谁，也可以唱给他听。'],
-    },
-    {
-      title: '病房一人演唱会', keys: /病房|一人演唱会/,
-      lines: ['台下只有一个人，你还唱吗？', '我在病房里唱过一场一人演唱会。讲到这儿只留一个现场细节。', '当时脑子里想的是下一句怎么唱，声音该放多轻。', '唱出去第一句以后，我才把心思放回歌里。', '现在还是一样，有人愿意听，我就坐下来好好唱完。'],
-    },
-    {
-      title: '40 岁清零来西安', keys: /清零|西安|四十|40\s*岁/,
-      lines: ['四十岁，你还会换座城市从头来吗？', '四十岁那年，我清零来了西安。今天坐在大吧台这儿讲那时候的事。', '心里没底，就先把当天的事顾好。吉他得跟着我走。', '真在西安重新开始之后，我才发现一件事可以从唱完一首歌做起。', '现在我还在西安唱。你路过，愿意的话就来坐会儿。'],
-    },
-  ];
-  const banned = ['赋能', '抓手', '闭环', '矩阵', '沉淀', '心智', '破圈', '打法', '赛道', '私域', '流量密码'];
-  const pity = /我太惨|求.{0,8}可怜|博.{0,3}同情|谁都不帮|好惨|最惨|看哭|人生多难|命苦|只求大家|哭着/;
-  const conversationTone = /我|你|咱|坐|聊|唱|听|先|还|挺|就/;
-  const symbols = ['大吧台', '木吉他', '老磁带', '西安', '兰州'];
-  const numberFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
   const icon = (path) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
   const icons = {
     plus: icon('M12 5v14M5 12h14'),
     prompt: icon('M7 17l10-10M7 7h10v10'),
     image: icon('M4 7h16v13H4zM8 7l2-3h4l2 3M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'),
     send: icon('M12 19V5M6 11l6-6 6 6'),
+    search: icon('M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5'),
+    folder: icon('M3 6h7l2 2h9v11H3z'),
+    chat: icon('M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-4A7.5 7.5 0 1 1 20 11.5z'),
+    pin: icon('m15 3 6 6-4 1-3 5-3 .5L6 11l.5-3 5-3 1-2ZM10 14l-6 6'),
+    trash: icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5'),
+    left: icon('M3 5h18v14H3zM9 5v14'),
+    right: icon('M3 5h18v14H3zM15 5v14'),
+    clock: icon('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2'),
+    tools: icon('M4 7h16v13H4zM8 7V5h8v2M4 12h16'),
+    settings: icon('M4 7h16m-16 5h16m-16 5h16M8 5v4m8 1v4m-6 1v4'),
+    down: icon('m6 9 6 6 6-6'),
+    check: icon('m5 12 4 4L19 6'),
   };
 
   function readStorage(key) {
@@ -61,355 +41,578 @@ const xiaoshashengAgent = (() => {
     catch { return null; }
   }
 
-  function readSkills() {
-    try { return { ...defaults, ...JSON.parse(readStorage(skillKey) || '{}') }; }
-    catch { return { ...defaults }; }
-  }
-
-  const storedPhoto = readStorage(photoKey);
+  const photo = readStorage(photoKey);
   const state = {
-    skills: readSkills(),
-    photo: storedPhoto?.startsWith('data:image/jpeg;base64,') ? storedPhoto : defaultPhoto,
+    photo: /^data:image\/jpeg;base64,/.test(photo || '') ? photo : defaultPhoto,
+    upload: 0,
+    catalog: null,
+    skills: null,
+    model: readStorage(modelKey) || '',
+    effort: readStorage(effortKey) || '',
+    sessions: null,
+    sessionError: '',
+    sessionId: null,
+    search: '',
+    leftClosed: false,
+    rightClosed: false,
+    picker: '',
+    sandbox: 'read-only',
+    selectedSkill: '',
+    threadId: null,
     messages: [],
     draft: '',
-    audit: null,
     active: null,
-    last: null,
-    upload: 0,
   };
-  let mounted = null;
+  let mounted;
+  let catalogRequest;
+  let sessionRequest;
 
-  function formatRatio(ratio) {
-    return ratio.map(n => numberFormat.format(n) + '%').join(' / ');
-  }
-
-  function auditDraft(raw, skills) {
-    const draft = raw.trim();
-    const languageMiss = banned.some(word => draft.includes(word));
-    const toneMiss = skills.tone && pity.test(draft);
-    const chatty = conversationTone.test(draft);
-    const visible = symbols.filter(word => draft.includes(word));
-    const explicit = draft.match(/(\d{1,3})\s*[:：/]\s*(\d{1,3})\s*[:：/]\s*(\d{1,3})(?!\d)/);
-    const values = explicit?.slice(1).map(Number) ?? [];
-    const count = values.reduce((total, value) => total + value, 0);
-    const ratio = count ? values.map(value => value * 100 / count) : ratioTarget;
-    const ratioMiss = skills.ratio && count > 0 && ratio.some((value, i) => Math.abs(value - ratioTarget[i]) > .01);
-    const score = Math.max(0, 94 - (toneMiss ? 19 : 0) - (languageMiss ? 16 : 0) - (!chatty ? 4 : 0) - (ratioMiss ? 10 : 0) + (visible.length ? 2 : 0));
-    return { score, toneMiss, languageMiss, chatty, visible, ratio, measuredRatio: count > 0, ratioMiss };
-  }
-
-  function assessment() {
+  function profileRatio() {
     const entries = xiaoshasheng.plans();
     const counts = lanes.map(lane => entries.filter(entry => entry.kind === lane).length);
-    const count = counts.reduce((total, value) => total + value, 0);
-    const ratio = count ? counts.map(value => value * 100 / count) : ratioTarget;
-    const ratioNote = count ? `本机已加排期 ${count} 条 · 目标 60 / 30 / 10` : '下一轮 10 条计划 · 目标 60 / 30 / 10';
-    if (!state.audit) return {
-      score: 94,
-      mood: state.skills.tone ? '苦中作乐，允许拿自己开玩笑' : '卖惨校验已暂停',
-      language: '大白话聊天感，已屏蔽咨询黑话',
-      ratio,
-      ratioNote,
-      place: '大吧台、木吉他、老磁带 · 西安 / 兰州',
-    };
-    const a = auditDraft(state.audit, state.skills);
-    return {
-      score: a.score,
-      mood: !state.skills.tone ? '卖惨校验已暂停' : a.toneMiss ? '有求同情的句子，改成一个现场细节' : '没有求同情的话，可以留一句自嘲',
-      language: a.languageMiss ? '有套话，换成嘴上真会说的词' : a.chatty ? '像坐下来聊天，保持这个语气' : '句子读着偏硬，试着说给眼前一个人听',
-      ratio: a.measuredRatio ? a.ratio : ratio,
-      ratioNote: a.measuredRatio ? (a.ratioMiss ? '本次输入比例 · 和目标有偏差' : '本次输入比例 · 目标 60 / 30 / 10') : ratioNote,
-      place: a.visible.length ? '这次提到：' + a.visible.join('、') : '这里可以补一个具体地点或手边的东西',
-    };
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const ratio = total ? counts.map(count => Number((count / total * 100).toFixed(1))) : [60, 30, 10];
+    return `<div class="ph agent-monitor-head"><h3>内容配比</h3><span class="note">${total ? `本机排期 ${total} 条` : '下一轮 10 条计划'}</span></div>
+      <div class="comp-bar agent-ratio" role="img" aria-label="${ratio.join(' / ')}">${ratio.map((value, i) => `<i class="agent-lane-${i}" style="flex:${value};min-width:0"></i>`).join('')}</div>
+      <div class="agent-ratio-labels">${ratio.map((value, i) => `<span><i class="agent-lane-${i}"></i>${value}% ${lanes[i]}</span>`).join('')}</div>
+      ${total ? '<small>目标 60% 音乐、30% 口播和点评、10% 日常</small>' : ''}`;
   }
 
-  function monitoringHTML() {
-    const a = assessment();
-    const scoreStatus = a.score >= 90 ? '状态稳健' : a.score >= 78 ? '顺一遍更好' : '先改两句';
-    const scoreClass = a.score >= 90 ? 'ok' : 'warn';
-    return `<div class="ph agent-monitor-head">
-      <h3>人设监测</h3><span class="note">${state.audit ? '本次文案体检' : '演示基准'}</span>
-    </div>
-    <div class="agent-score"><div class="val">${a.score}<small> / 100</small></div><span class="light ${scoreClass}">${scoreStatus}</span></div>
-    <div class="agent-metrics">
-      <div><b>情绪底色</b><span>${esc(a.mood)}<small>网易云评论基准 60.6% 积极</small></span></div>
-      <div><b>语言风格</b><span>${esc(a.language)}</span></div>
-      <div class="agent-ratio-row"><b>内容配比</b><div>
-        <div class="comp-bar agent-ratio" role="img" aria-label="${formatRatio(a.ratio)}">${a.ratio.map((value, i) => `<i class="agent-lane-${i}" style="flex:${value};min-width:0"></i>`).join('')}</div>
-        <div class="agent-ratio-labels">${a.ratio.map((value, i) => `<span><i class="agent-lane-${i}"></i>${numberFormat.format(value)}% ${lanes[i]}</span>`).join('')}</div>
-        <small>${esc(a.ratioNote)}</small>
-      </div></div>
-      <div><b>视觉与地域符号</b><span>${esc(a.place)}</span></div>
+  const skillLabel = skill => skill.displayTitle || skill.title.replace(/^Skill\s*\d+\s*[:：]\s*/i, '');
+  const currentSession = () => state.sessions?.find(session => session.id === state.sessionId);
+  const sessionEndpoint = (id) => '/api/agent/sessions' + (id ? '?id=' + encodeURIComponent(id) : '');
+
+  function relativeTime(value) {
+    const days = (Date.now() - Date.parse(value)) / 864e5;
+    if (!Number.isFinite(days)) return '';
+    if (days >= 2) return Math.floor(days) + 'd';
+    if (days >= 1) return '昨天';
+    if (days >= 1 / 24) return Math.floor(days * 24) + 'h';
+    return days >= 1 / 1440 ? Math.floor(days * 1440) + 'm' : 'now';
+  }
+
+  function sessionGroup(prompt, skill) {
+    if (/^01|选题|排期|6[：:]3[：:]1/.test(skill || prompt)) return groups.plan;
+    if (/^02|口播|脚本|采访|兰州/.test(skill || prompt)) return groups.script;
+    if (/^05|改编|\bMV\b|老歌|编曲/i.test(skill || prompt)) return groups.music;
+    return groups.review;
+  }
+
+  function sessionTitle(prompt) {
+    const title = prompt.trim().split(/\r?\n/)[0].replace(/^(?:请|麻烦|帮我|看一眼)+/, '').replace(/\s+/g, ' ');
+    const letters = [...(title || '新对话')];
+    return letters.slice(0, 28).join('') + (letters.length > 28 ? '…' : '');
+  }
+
+  async function sessionChange(method, id, values) {
+    const response = await fetch(sessionEndpoint(id), {
+      method, ...(values && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(values) }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '会话操作失败');
+    return result;
+  }
+
+  function saveSession(session) {
+    state.sessions = [session, ...(state.sessions || []).filter(row => row.id !== session.id)];
+    drawHistory();
+  }
+
+  function loadSessions() {
+    if (sessionRequest) return sessionRequest;
+    state.sessionError = '';
+    drawHistory();
+    sessionRequest = api(sessionEndpoint()).then(data => {
+      state.sessions = data.sessions;
+      const previous = readStorage(sessionKey);
+      if (previous && !state.sessionId && !state.draft && mounted?.isConnected) selectSession(previous);
+    }).catch(error => {
+      state.sessionError = error.message;
+    }).finally(() => {
+      sessionRequest = null;
+      drawHistory();
+      updateControls();
+    });
+    return sessionRequest;
+  }
+
+  function hydrate(turn) {
+    return { ...turn, items: new Map((turn.items || []).map(item => [item.itemId, item.text])),
+      activity: new Map((turn.activity || []).map(activity => [activity.id, activity])) };
+  }
+
+  function selectSession(id) {
+    const session = state.sessions?.find(row => row.id === id);
+    state.sessionId = session?.id || null;
+    try {
+      if (session) localStorage.setItem(sessionKey, session.id);
+      else localStorage.removeItem(sessionKey);
+    } catch {}
+    state.threadId = session?.threadId || null;
+    state.messages = (session?.messages || []).map(hydrate);
+    if (session && state.active?.sessionId === session.id && !state.active.saved) state.messages.push(state.active);
+    const preferred = session?.model || readStorage(modelKey);
+    if (modelsForUI().some(model => model.slug === preferred)) state.model = preferred;
+    state.effort = session?.reasoningEffort || (session ? '' : readStorage(effortKey) || '');
+    state.draft = '';
+    state.selectedSkill = '';
+    mounted.querySelector('[data-agent-input]').value = '';
+    drawHistory();
+    drawMessages(true);
+    updateControls();
+  }
+
+  function drawHistory() {
+    if (!mounted?.isConnected) return;
+    const list = mounted.querySelector('[data-agent-history-list]');
+    if (state.sessionError) {
+      list.innerHTML = `<p class="agent-history-note">${esc(state.sessionError)}</p><button type="button" class="btn" data-agent-retry-sessions>重试</button>`;
+      return;
+    }
+    if (!state.sessions) {
+      list.innerHTML = '<p class="agent-history-note">正在读取会话…</p>';
+      return;
+    }
+    const query = state.search.trim().toLowerCase();
+    const filtered = state.sessions.filter(session => session.title.toLowerCase().includes(query))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    if (!filtered.length) {
+      list.innerHTML = `<p class="agent-history-note">${query ? '没有找到匹配的会话' : '还没有对话。发一条消息，便会在这里留下记录。'}</p>`;
+      return;
+    }
+    const row = session => `<div class="agent-history-row${session.id === state.sessionId ? ' current' : ''}">
+      <button type="button" class="agent-history-open" data-agent-open="${esc(session.id)}" title="${esc(session.title)} · ${esc(relativeTime(session.updatedAt))}" ${session.id === state.sessionId ? 'aria-current="true"' : ''}>
+        <span>${esc(session.title)}</span>${session.example ? '<small>示例</small>' : ''}
+      </button>
+      <div class="agent-history-actions">
+        <button type="button" class="agent-icon" data-agent-pin="${esc(session.id)}" title="${session.pinned ? '取消置顶' : '置顶'}" aria-label="${session.pinned ? '取消置顶' : '置顶'} ${esc(session.title)}">${icons.pin}</button>
+        <button type="button" class="agent-icon" data-agent-delete="${esc(session.id)}" title="删除" aria-label="删除 ${esc(session.title)}">${icons.trash}</button>
+      </div>
     </div>`;
-  }
-
-  function skillsHTML() {
-    return `<span class="gpill">白亮人设锁</span>
-      <span class="gpill${state.skills.ratio ? '' : ' agent-skill-off'}">6:3:1 策展${state.skills.ratio ? '' : ' · 已关'}</span>
-      <span class="gpill">口播5步法</span>
-      <span class="gpill${state.skills.tone ? '' : ' agent-skill-off'}">防卖惨校验${state.skills.tone ? '' : ' · 已关'}</span>
-      ${state.skills.quote ? '<span class="gpill">热评金句</span>' : ''}`;
+    const section = (name, icon, rows) => rows.length ? `<section class="agent-history-group"><h3>${icon}${name}</h3>${rows.map(row).join('')}</section>` : '';
+    const groupsByTime = [...new Set(filtered.filter(session => !session.pinned).map(session => session.group))];
+    list.innerHTML = section('置顶', icons.pin, filtered.filter(session => session.pinned)) +
+      (groupsByTime.length ? '<div class="agent-project-caption">项目 / 专题</div>' : '') + groupsByTime.map(group => section(esc(group), icons.folder, filtered.filter(session => !session.pinned && session.group === group))).join('');
   }
 
   function view() {
-    return `<h1 class="h1">小沙僧 Agent</h1>
-    <p class="lead">给亮哥排选题、写口播，顺手看看文案像不像他。</p>
-    <div class="grid agent-grid" id="xiaoshasheng-agent">
+    return `<div class="grid agent-grid" id="xiaoshasheng-agent">
+      <aside class="panel agent-history" id="agent-history" aria-label="对话历史">
+        <div class="ph agent-history-head"><h3>聊天</h3><button type="button" class="agent-icon" data-agent-history-toggle aria-controls="agent-history" aria-label="收起历史栏" title="收起历史栏">${icons.left}</button></div>
+        <button class="btn agent-new agent-icon-btn" type="button" data-agent-new>${icons.plus}新聊天</button>
+        <label class="agent-search">${icons.search}<input type="search" placeholder="搜索会话" aria-label="搜索会话" data-agent-search></label>
+        <button class="agent-sidebar-entry" type="button" data-agent-skills-jump>${icons.tools}技能</button>
+        <div class="agent-history-list" data-agent-history-list></div>
+        <details class="agent-automation"><summary>${icons.clock}<b>自动化</b></summary>
+          <ul class="agent-weekly"><li><b>周一</b> 抓热歌、定选题</li><li><b>周三</b> 大吧台拍摄</li><li><b>周四</b> AI 切片</li><li><b>周五</b> 看数据复盘</li></ul><small>每周计划</small>
+        </details>
+        <button class="agent-sidebar-entry agent-settings-button" type="button" data-agent-settings>${icons.settings}设置</button>
+      </aside>
       <section class="panel agent-chat" aria-label="对话">
-        <div class="ph agent-chat-head"><h3 data-agent-title></h3><button class="btn agent-icon-btn" type="button" data-agent-new>${icons.plus}新建对话</button></div>
-        <div class="agent-skills" data-agent-skills aria-label="已挂载的 Skill"></div>
-        <div class="agent-prompts" aria-label="快捷演示指令">
-          ${prompts.map((text, i) => `<button class="btn" type="button" data-agent-prompt="${i}"><span>${esc(text)}</span>${icons.prompt}</button>`).join('')}
-        </div>
+        <header class="ph agent-chat-head">
+          <button type="button" class="agent-icon agent-reopen-history" data-agent-history-toggle aria-controls="agent-history" aria-label="展开历史栏" title="展开历史栏">${icons.left}</button>
+          <div class="agent-conversation-title"><h3 data-agent-title>新对话</h3></div>
+          <div class="agent-chat-tools">
+            <button type="button" class="agent-icon" data-agent-current-pin hidden aria-label="置顶当前对话" title="置顶当前对话">${icons.pin}</button>
+            <button type="button" class="agent-icon" data-agent-profile-toggle aria-controls="agent-profile" aria-label="收起人设栏" title="收起人设栏">${icons.right}</button>
+          </div>
+        </header>
         <div class="agent-scroll" data-agent-transcript></div>
+        <div class="agent-skills" data-agent-selected></div>
         <form class="agent-composer" data-agent-form>
           <label class="sr-only" for="agent-input">给小沙僧发消息</label>
-          <textarea id="agent-input" rows="2" maxlength="1200" placeholder="说说你想拍什么，或者贴一段文案来体检…" data-agent-input></textarea>
-          <button type="submit" class="btn pri agent-icon-btn" data-agent-send>${icons.send}发送</button>
+          <textarea id="agent-input" rows="2" maxlength="4000" placeholder="跟小沙僧一起工作..." data-agent-input></textarea>
+          <div class="agent-composer-footer">
+            <div class="agent-run-options" data-agent-run-options></div>
+            <div class="agent-send-actions">
+              <button type="button" class="agent-send agent-send-stop" data-agent-stop title="停止" aria-label="停止" hidden>${icon('M8 8h8v8H8z')}</button>
+              <button type="submit" class="agent-send" data-agent-send title="发送" aria-label="发送" disabled>${icons.send}</button>
+            </div>
+          </div>
         </form>
         <div class="sr-only" aria-live="polite" data-agent-status></div>
       </section>
-      <aside class="panel agent-profile" aria-label="白亮人设档案">
-        <div class="ph"><h3>白亮人设档案</h3><span class="note" data-agent-photo-note>${state.photo === defaultPhoto ? '形象示意' : '本机照片'}</span></div>
+      <aside class="panel agent-profile" id="agent-profile" aria-label="白亮人设档案">
+        <div class="ph"><h3>白亮人设档案</h3><span class="note" data-agent-photo-note>${state.photo === defaultPhoto ? '吧台占位图' : '本机照片'}</span></div>
         <button type="button" class="agent-photo" aria-label="替换人设图" data-agent-photo>
-          <img src="${esc(state.photo)}" alt="${state.photo === defaultPhoto ? '木吉他靠在暖灯下的大吧台' : '本机替换的白亮人设图'}">
+          <img src="${esc(state.photo)}" alt="白亮人设配图">
           <span>${icons.image}替换人设图</span>
         </button>
         <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="选择本地人设照片" data-agent-file hidden>
         <div class="agent-profile-desc">
           <h2>白亮 <small>亮哥</small></h2>
           <p>替不再相信自己是大圣的普通人唱歌</p>
-          <div class="agent-skills"><span class="gpill">苦中作乐</span><span class="gpill">核心受众 · 30–50 岁男性</span></div>
+          <div class="agent-skills"><span class="gpill">平凡英雄的二次出道</span><span class="gpill">苦中作乐</span><span class="gpill">核心受众 · 30–50 岁男性</span></div>
         </div>
-        <section class="agent-monitor" data-agent-monitor aria-label="人设监测"></section>
-        <div class="agent-reference">
-          <details><summary>6:3:1 栏目规范</summary><div class="agent-reference-body">
-            <p><b>60% 音乐主线</b>　在固定大吧台唱歌。逢节日翻一首大家熟的歌。放一小段 AI 改编小样，再自己唱。田野或街巷切回大吧台做卡点。AI MV 先试 20–30 秒副歌，画面保留《雄狮少年》的街坊烟火气和《黑神话》沉实的质感。</p>
-            <p><b>30% 口播与音乐点评</b>　吧台侧位提问，五步讲完一件事，方便剪成短段。点评热歌先找一个记忆点，白亮现场唱两遍给大家听。</p>
-            <p><b>10% Vlog 与挑战</b>　和街头粉丝聊怎么听到这首歌，聊完一起唱。跟拍演出日常，逛旧物市场找一盘老磁带。</p>
-          </div></details>
-          <details><summary>真实人生故事库</summary><div class="agent-stories">
-            ${stories.map((story, i) => `<button type="button" class="btn" data-agent-story="${i}">${esc(story.title)}</button>`).join('')}
-          </div></details>
-          <details><summary>Skill 开关</summary><div class="agent-reference-body">
-            ${switches.map(([key, text]) => `<label class="swrow"><input type="checkbox" class="switch" data-agent-skill="${key}" ${state.skills[key] ? 'checked' : ''}><span>${text}</span></label>`).join('')}
-          </div></details>
-        </div>
+        <section class="agent-monitor" data-agent-ratio aria-label="内容配比">${profileRatio()}</section>
+        <section class="agent-reference agent-catalog" id="agent-toolbox" tabindex="-1" aria-label="专属能力">
+          <div class="ph"><h3>专属能力</h3><span class="note" data-agent-skill-count></span></div>
+          <div data-agent-catalog></div>
+        </section>
       </aside>
+      <dialog class="panel agent-settings" data-agent-dialog aria-label="小沙僧设置">
+        <div class="ph"><h3>小沙僧设置</h3><button class="btn" type="button" data-agent-settings-close>关闭</button></div>
+        <div data-agent-settings-content></div>
+      </dialog>
     </div>`;
   }
 
-  function scriptReply(prompt, previous) {
-    const fromPrompt = stories.find(story => story.keys.test(prompt));
-    const story = fromPrompt || previous?.story || stories[1];
-    const shorter = /短一点|精简|压到|压缩|控制在.{0,6}秒/.test(prompt);
-    const firstLine = shorter ? '吧台侧位近景，五句讲完，留最后一拍给笑和吉他。'
-      : '吧台侧位一问一答。讲到想不起的现场细节时，留给亮哥按记得的来补。';
-    const lines = story.lines.map((line, i) => {
-      const text = shorter ? line.split(/。(?=.)/)[0] : line;
-      return `${i + 1}. ${scriptSteps[i]}\n${text}`;
+  async function loadCatalog() {
+    if (catalogRequest) return catalogRequest;
+    state.loading = true;
+    updateControls();
+    catalogRequest = Promise.allSettled([api('/api/agent/models'), api('/api/agent/skills')]).then(([models, skills]) => {
+      state.catalog = models.status === 'fulfilled' ? models.value : null;
+      state.catalogError = models.status === 'rejected' ? models.reason.message : '';
+      state.skills = skills.status === 'fulfilled' ? skills.value.skills : null;
+      state.skillError = skills.status === 'rejected' ? skills.reason.message : '';
+      const modelsForChoice = modelsForUI();
+      const remembered = currentSession()?.model || state.model;
+      state.model = [remembered, state.catalog?.defaultModel, modelsForChoice.find(model => model.availability === 'verified')?.slug, modelsForChoice[0]?.slug]
+        .find(slug => modelsForChoice.some(model => model.slug === slug)) || '';
+      if (!state.skills?.some(skill => skill.id === state.selectedSkill)) state.selectedSkill = '';
+    }).finally(() => {
+      catalogRequest = null;
+      state.loading = false;
+      updateControls();
+      drawSkills();
     });
-    const body = [firstLine, ...lines].join('\n\n');
-    return { title: story.title, kind: 'script', story, body, plans: [{ title: story.title, kind: lanes[1], body }] };
+    return catalogRequest;
   }
 
-  function planReply(skills) {
-    const now = new Date();
-    const nextMonday = (8 - now.getDay()) % 7 || 7;
-    const picks = [
-      { title: '大吧台唱《孙大剩》今昔两版', kind: lanes[0], body: '用旧现场开头，同一句回到现在的大吧台。两版各留 12 秒，让熟悉的人一听就认出来。', offset: nextMonday },
-      { title: '热歌点评：这一句为什么好记', kind: lanes[1], body: '只讲一个用得上的办法，原唱常听到的唱法先演一遍，再换亮哥的唱法唱给大家听。', offset: nextMonday + 2 },
-      { title: '《安定》一把木吉他版', kind: lanes[0], body: '开头用一句话交代写给爷爷，再唱 25 秒副歌。末尾留一个空弦，不垫配乐。', offset: nextMonday + 4 },
-      skills.ratio
-        ? { title: '西安旧物市场找一台磁带机', kind: lanes[2], body: '现场选两台，试一试能不能出声。把最想留下的一盘磁带带回吧台。', offset: nextMonday + 6 }
-        : { title: '街巷唱一句，卡点切回大吧台', kind: lanes[0], body: '第一句在西安街巷，第二句切到暖灯下。工装换夹克，琴和动作接上同一拍。', offset: nextMonday + 6 },
-    ];
-    const days = ['周一', '周三', '周五', '周日'];
-    const lines = picks.map((pick, i) => `${days[i]}｜${pick.title} · ${pick.kind}\n${pick.body}`);
-    const intro = skills.ratio
-      ? '下周先拍 2 条音乐、1 条点评、1 条日常。6:3:1 按 10 条算，这周拍完，后 6 条再补 4 条音乐、2 条口播或点评。'
-      : '这周大吧台连拍三条音乐，穿插一条现场点评。比例开关已暂停，这次按能一口气拍完来排。';
-    return { title: '下周 4 条拍摄选题', kind: 'plan', body: [intro, ...lines].join('\n\n'), plans: picks };
+  function modelsForUI() {
+    return state.catalog?.models?.filter(model => model.selectable !== false) || [];
   }
 
-  function arrangementReply(prompt, previous) {
-    const named = prompt.match(/《([^》]{1,24})》/)?.[1];
-    const song = named || (prompt.includes('孙大剩') ? '孙大剩' : prompt.includes('安定') ? '安定' : previous?.song || '值得');
-    const body = [
-      `先试《${song}》的副歌，做一个 25 秒小样。`,
-      '编曲｜先用木吉他和一个轻底鼓。副歌前给一个空拍，让亮哥的换气听得见。试听时按实际音域试两把调，挑开口舒服的那一把。',
-      '声线｜亮哥自己录两遍，一遍贴近讲话，一遍把副歌尾字唱开。AI 帮试节奏、和声和乐器，成片留真人主唱。',
-      '怎么拍｜前半段先放 AI 编曲小样，后半段亮哥在大吧台唱同一句。字幕只写“同一句，两种唱法”。正式发之前把词曲改编和发布许可问清楚。',
-    ].join('\n\n');
-    const title = `《${song}》AI 编曲与真人对唱`;
-    return { title, kind: 'arrangement', song, body, plans: [{ title, kind: lanes[0], body }] };
+  function activeEffort(model) {
+    if (model?.reasoningEfforts?.includes(state.effort)) return state.effort;
+    return model?.defaultReasoningEffort || model?.reasoningEfforts?.[0] || '';
   }
 
-  function reviewReply(prompt, skills) {
-    const raw = prompt.replace(/^(?:请|帮我|请帮我)?\s*(?:人设)?(?:体检|检查|审一下|看看|看一下|校验)[^：:\n]{0,24}[：:\n]\s*/u, '');
-    const example = prompts[3] === prompt || /^(?:帮我|请)?\s*(?:人设)?(?:体检|检查|校验)(?:一下|文案|我的文案|人设|亮哥人设|看看)?[。！？!？?\s]*$/u.test(raw);
-    const draft = example ? '我太惨了，谁都不帮我。这回在大吧台唱《孙大剩》，只求大家看完。' : raw;
-    const a = auditDraft(draft, skills);
-    const messages = [
-      example ? '先用一段演示文案试一下。再把你的稿子贴进来，也能按这四项看。' : '这段按右侧四项过了一遍。',
-      skills.tone ? (a.toneMiss ? '情绪｜别替观众下结论。留一件发生过的事，加一句亮哥会说的自嘲。' : '情绪｜没有求同情的句子。读的时候停半拍，别急着把苦处说满。') : '情绪｜这回关了防卖惨校验。',
-      a.languageMiss ? '语言｜有几个词像会上写的。把大词换成“我做了什么，听起来哪里不一样”。' : '语言｜用聊天句子，赶上长句就拆成两句。',
-      a.measuredRatio ? `配比｜这次写的是 ${formatRatio(a.ratio)}。${a.ratioMiss ? '按 10 条排，可改为 6 条音乐、3 条口播或点评、1 条日常。' : '右侧已按这次输入更新。'}` : '配比｜单条稿子先选所属栏目，凑齐十条再看 6:3:1。',
-      a.visible.length ? `画面｜留住${a.visible.join('、')}，让观众先看到真东西。` : '画面｜普通一句话也能拍，手边有木吉他就让它入镜。',
-    ];
-    if (example) messages.push('可以这样说\n今儿坐回大吧台，唱首《孙大剩》。有些坎过去了还想挠头，唱起来倒顺了。来，听句副歌。');
-    const title = '把体检过的文案改成口播';
-    const body = messages.join('\n\n');
-    return { title, kind: 'audit', audit: draft, body, plans: [{ title, kind: lanes[1], body }] };
+  function effortLabel(effort, model) {
+    return effort === 'xhigh' && !model?.reasoningEfforts?.includes('ultra') ? '超高' : (effortNames[effort] || effort);
   }
 
-  function otherReply(prompt) {
-    if (/热歌|点评|记住/.test(prompt)) {
-      const title = '热歌点评：为什么听一遍就容易记住';
-      const body = '先把副歌第一句唱出来。问一句“你刚听完，脑子里还剩哪两个字？”\n\n只讲一个记忆点。拿木吉他先弹原来的节奏，再少弹一个重拍。两遍都唱，让差别听得出来。';
-      return { title, kind: 'other', body, plans: [{ title, kind: lanes[1], body }] };
-    }
-    if (/mv|短片|分镜/i.test(prompt)) {
-      const title = '大吧台副歌短片试拍';
-      const body = '先拍一版 25 秒。前 5 秒留西安街巷里一个实景声，中间切回固定大吧台，木吉他起第一拍。副歌只用一段真人唱，最后一秒用老磁带停下的声音收住。';
-      return { title, kind: 'other', body, plans: [{ title, kind: lanes[0], body }] };
-    }
-    if (/《[^》]+》|副歌|怎么唱|开头|木吉他|大吧台/.test(prompt)) {
-      const song = prompt.match(/《([^》]{1,24})》/)?.[1] || (prompt.includes('安定') ? '安定' : '孙大剩');
-      const title = `大吧台试唱《${song}》`;
-      const opening = song === '安定' ? '这首歌写给我爷爷，今儿就拿一把吉他唱给你听。' : `今天在大吧台唱《${song}》。先听一句，看你听到哪儿跟着进来。`;
-      const body = `亮哥开场｜“${opening}”\n\n镜头先看手和木吉他，再回到脸。前 5 秒把话说完，接 20 秒副歌，最后留一拍琴声。`;
-      return { title, kind: 'other', body, plans: [{ title, kind: lanes[0], body }] };
-    }
-    if (/旧物|逛|vlog|挑战|日常|粉丝|直播|市场|商演/i.test(prompt)) {
-      const title = '西安街头跟拍一段';
-      const body = '把镜头跟到西安旧物市场，从找一盘磁带拍起。让亮哥自己挑、自己听。回大吧台顺手唱一句当天想唱的歌，留一点市场里的声音。';
-      return { title, kind: 'other', body, plans: [{ title, kind: lanes[2], body }] };
-    }
-    const title = '说说这一条想拍什么';
-    const body = '你可以给我一首歌、一个现场，或贴一段写好的稿子。比如“给《安定》想个 25 秒开头”或“把柴房金箍棒写成一条吧台口播”。';
-    return { title, kind: 'other', body, plans: [] };
+  function closePicker(which) {
+    state.picker = '';
+    drawRunOptions();
+    mounted.querySelector(`[data-agent-picker="${which}"]`)?.focus();
   }
 
-  function replyFor(prompt, previous, skills) {
-    if (/体检|人设.{0,5}(?:偏|跑|歪)|卖惨|校验|(?:检查|看看|审一下).{0,10}文案/.test(prompt)) return reviewReply(prompt, skills);
-    if (/选题|下周|排期|拍摄计划|6\s*[:：]\s*3\s*[:：]\s*1/.test(prompt)) return planReply(skills);
-    if (/改编|声线|翻唱|找.{0,4}老歌|挑.{0,4}老歌|编曲/.test(prompt)) return arrangementReply(prompt, previous);
-    if (/脚本|口播|采访|一段故事/.test(prompt)) return scriptReply(prompt, previous);
-    if (/短一点|精简|换个说法|压缩/.test(prompt) && previous?.kind === 'script') return scriptReply(prompt, previous);
-    if (previous?.kind === 'audit' && prompt.length > 16 && !/[?？]$/.test(prompt)) return reviewReply(prompt, skills);
-    if (stories.some(story => story.keys.test(prompt)) && !/mv|短片|分镜|副歌|怎么唱|开头/i.test(prompt)) return scriptReply(prompt, previous);
-    return otherReply(prompt);
-  }
+  const modelDescriptions = {
+    'gpt-6.2-sol': '通用推理与创作，适合日常分析和长稿。',
+    'gpt-6.2-astra': '适合多步骤推演和复杂任务。',
+    'gpt-6.1-terra': '擅长读图，也能整理文档和数据。',
+    'gpt-6.1-sol': '兼顾推理与速度，适合写稿和复盘。',
+    'gpt-6-astra': '适合深度分析和篇幅较长的任务。',
+    'gpt-6-sol': '通用模型，适合日常写作和分析。',
+    'gpt-6-luna': '响应轻快，适合问答和简短写作。',
+    'gpt-5.6-luna': '适合短问答和快速处理文字。',
+  };
 
-  function skillSteps(reply, skills) {
-    const checked = {
-      plan: skills.ratio ? '核对 6:3:1 和 30–50 岁男性听众' : '记下本次配比开关已关，按拍摄顺序排',
-      script: '按五步排问题、现场、念头、转折和收尾',
-      arrangement: '选一段副歌，排出编曲小样和真人试唱',
-      audit: '逐项核对情绪、语言、内容配比和地方符号',
-      other: '看这条适合在哪儿拍，怎么开口',
-    };
-    return [
-      '读取白亮人设档案',
-      checked[reply.kind],
-      skills.tone ? '检查是不是大白话、有无卖惨' : '检查大白话，卖惨校验已暂停',
-      ...(skills.quote && reply.kind !== 'audit' ? ['带入一条演示热评，供拍摄时选用'] : []),
-    ];
-  }
-
-  function replyHTML(message, index) {
-    const reply = message.reply;
-    return `<article class="agent-exchange">
-      <div class="agent-user"><div>${esc(message.prompt)}</div></div>
-      <div class="agent-reply">
-        <div class="agent-byline">小沙僧${!message.done ? '<small>正在写</small>' : ''}</div>
-        <details class="agent-steps">
-          <summary>Skill 执行步骤 <span>${reply.steps.length} 步</span></summary>
-          <ol>${reply.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
-        </details>
-        <div class="agent-reply-text" data-agent-reply="${index}">${esc(reply.body.slice(0, message.progress))}</div>
-        <div class="btns agent-reply-actions" data-agent-actions="${index}" ${message.done ? '' : 'hidden'}>
-          <button type="button" class="btn" data-agent-copy="${index}">复制内容</button>
-          <button type="button" class="btn" data-agent-add="${index}" ${reply.plans.length ? '' : 'disabled title="有拍摄选题或脚本时可以加入排期"'}>加入排期</button>
-        </div>
-      </div>
-    </article>`;
-  }
-
-  function refreshControls() {
+  function drawRunOptions() {
     if (!mounted?.isConnected) return;
-    mounted.querySelector('[data-agent-title]').textContent = state.messages[0]?.reply.title || '聊聊下一条拍什么';
-    mounted.querySelector('[data-agent-skills]').innerHTML = skillsHTML();
-    mounted.querySelector('[data-agent-monitor]').innerHTML = monitoringHTML();
-    mounted.querySelector('[data-agent-send]').disabled = Boolean(state.active);
-    for (const button of mounted.querySelectorAll('[data-agent-prompt]')) button.disabled = Boolean(state.active);
+    const options = mounted.querySelector('[data-agent-run-options]');
+    const cached = state.catalog?.models || [];
+    const model = modelsForUI().find(entry => entry.slug === state.model);
+    const defaultModel = state.catalog?.defaultModel;
+    const missing = defaultModel && !cached.some(entry => entry.slug === defaultModel);
+    const list = missing ? [{ slug: defaultModel, title: defaultModel, selectable: false, availability: 'missing' }, ...cached] : cached;
+    const disabled = state.active ? ' disabled' : '';
+    const effort = activeEffort(model);
+    const effortTitle = effortLabel(effort, model);
+    const last = [...state.messages].reverse().find(turn => turn.usage && turn.model === model?.slug);
+    const used = Number(last?.usage?.input_tokens);
+    const limit = Number(model?.contextWindow);
+    const known = Number.isFinite(used) && used >= 0 && limit > 0;
+    const percent = known ? Math.min(100, used / limit * 100) : 0;
+    const active = state.picker;
+    const chip = (id, text, icon = '', title = text) => `<button type="button" class="agent-option-chip${active === id ? ' active' : ''}" data-agent-picker="${id}" aria-expanded="${active === id}" aria-label="${esc(title)}"${text ? ` aria-description="${esc(text)}"` : ''} title="${esc(title)}"${id === 'model' || id === 'effort' || id === 'sandbox' ? disabled : ''}>${icon}${text ? `<span>${esc(text)}</span>` : ''}</button>`;
+    const titles = { insert: '快捷插入', model: '选择模型', effort: '思考强度', sandbox: '访问权限', context: '对话上下文' };
+    let body = '';
+    if (active === 'insert') {
+      const labels = ['认识小沙僧', '结合看板做复盘', '从日历排下周四条', '写兰州五步口播'];
+      body = labels.map((label, i) => `<button type="button" class="agent-option-row" data-agent-insert="${i}">${icons.prompt}<span><strong>${label}</strong></span></button>`).join('');
+    } else if (active === 'model') {
+      body = list.map(entry => {
+        const description = modelDescriptions[entry.slug] || entry.description || '';
+        const badge = entry.availability === 'missing' ? '当前缓存未列出' : entry.selectable === false ? '当前账号不可用'
+          : entry.slug === defaultModel ? '配置默认' : '';
+        return `<button type="button" class="agent-option-row" data-agent-model="${esc(entry.slug)}" aria-pressed="${entry.slug === model?.slug}"${entry.selectable === false ? ' disabled' : ''}>
+          <span><strong>${esc(entry.title || entry.slug)}</strong><small>${esc(description)}</small></span>
+          ${badge ? `<em>${esc(badge)}</em>` : ''}${entry.slug === model?.slug ? icons.check : ''}
+        </button>`;
+      }).join('') || `<p>${esc(state.catalogError || '正在读取模型…')}</p>`;
+      if (!list.length || state.catalogError) body += '<button class="btn" type="button" data-agent-retry>重新读取</button>';
+    } else if (active === 'effort') {
+      body = (model?.reasoningEfforts || []).map(level => {
+        const label = effortLabel(level, model);
+        return `<button type="button" class="agent-option-row" data-agent-effort="${esc(level)}" aria-pressed="${level === effort}"><span><strong>${esc(label)}</strong></span>${level === model.defaultReasoningEffort ? '<em>默认</em>' : ''}${level === effort ? icons.check : ''}</button>`;
+      }).join('') || '<p>此模型沿用自己的思考设置。</p>';
+    } else if (active === 'sandbox') {
+      body = [['read-only', '只读分析', '可读取资料和分析数据。'], ['danger-full-access', '完全访问', '可读取、修改本机文件及运行命令。']]
+        .map(([value,label,description]) => `<button type="button" class="agent-option-row" data-agent-sandbox="${value}" aria-pressed="${value === state.sandbox}"><span><strong>${label}</strong><small>${description}</small></span>${value === state.sandbox ? icons.check : ''}</button>`).join('');
+    } else if (active === 'context') {
+      body = `<div class="agent-context-detail">
+        <dl class="kv"><dt>资料</dt><dd>白亮人设</dd><dt>数据</dt><dd>工作台实时快照</dd><dt>专属能力</dt><dd>${state.skills?.length ?? '–'} 项</dd><dt>对话</dt><dd>${state.messages.filter(turn => turn.done).length} 轮</dd></dl>
+        <div class="agent-context-usage"><span>${known ? '上轮输入' : '上下文占用'}</span><b>${known ? `${used.toLocaleString()} / ${limit.toLocaleString()} token` : '等待首轮统计'}</b></div>
+        ${known ? `<div class="comp-bar" role="progressbar" aria-label="上轮上下文输入占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent.toFixed(1)}"><i style="flex:0 0 ${percent}%;min-width:0;background:var(--accent)"></i></div>` : ''}
+      </div>`;
+    }
+    const ring = `<span class="agent-context-ring" style="--agent-context-used:${percent}%" aria-hidden="true"></span>`;
+    options.innerHTML = chip('insert', '', icons.plus, '快捷插入') +
+      chip('model', model?.title || model?.slug || '模型', icons.down, '选择模型') +
+      chip('effort', effortTitle || '思考强度', icons.down, '思考强度') +
+      chip('sandbox', state.sandbox === 'read-only' ? '只读分析' : '完全访问', icons.down, '访问权限') +
+      chip('context', '', ring, '对话上下文') +
+      (active ? `<div class="agent-option-popover agent-option-${active}" data-agent-option-panel role="dialog" aria-label="${titles[active]}" tabindex="-1"><h4>${titles[active]}</h4>${body}</div>` : '');
   }
 
-  function showMessages() {
+  function updateControls() {
+    if (!mounted?.isConnected) return;
+    const session = currentSession();
+    const title = session?.title || '新对话';
+    const heading = mounted.querySelector('[data-agent-title]');
+    heading.textContent = heading.title = title;
+    const pin = mounted.querySelector('[data-agent-current-pin]');
+    pin.hidden = !session;
+    pin.setAttribute('aria-pressed', String(!!session?.pinned));
+    pin.title = session?.pinned ? '取消置顶当前对话' : '置顶当前对话';
+    pin.setAttribute('aria-label', pin.title);
+    mounted.classList.toggle('history-closed', state.leftClosed);
+    mounted.classList.toggle('profile-closed', state.rightClosed);
+    const profileButton = mounted.querySelector('[data-agent-profile-toggle]');
+    profileButton.title = state.rightClosed ? '展开人设栏' : '收起人设栏';
+    profileButton.setAttribute('aria-label', profileButton.title);
+    profileButton.setAttribute('aria-expanded', String(!state.rightClosed));
+    mounted.querySelectorAll('[data-agent-history-toggle]').forEach(button => button.setAttribute('aria-expanded', String(!state.leftClosed)));
+    drawRunOptions();
+    updateSendButton();
+    const skill = state.skills?.find(skill => skill.id === state.selectedSkill);
+    mounted.querySelector('[data-agent-selected]').innerHTML = skill ? `<span class="gpill">${esc(skillLabel(skill))}</span><button class="agent-icon" type="button" data-agent-clear aria-label="取消选用">${icon('m6 6 12 12M6 18 18 6')}</button>` : '';
+    mounted.querySelector('[data-agent-ratio]').innerHTML = profileRatio();
+  }
+
+  function updateSendButton() {
+    const runningHere = state.active && state.active.sessionId === state.sessionId;
+    const sendButton = mounted.querySelector('[data-agent-send]');
+    sendButton.hidden = Boolean(runningHere);
+    sendButton.disabled = Boolean(state.active) || !state.model || !state.sessions || !state.draft.trim();
+    mounted.querySelector('[data-agent-stop]').hidden = !runningHere;
+  }
+
+  function drawSkills() {
+    if (!mounted?.isConnected) return;
+    const el = mounted.querySelector('[data-agent-catalog]');
+    mounted.querySelector('[data-agent-skill-count]').textContent = state.skills ? `${state.skills.length} 个` : '';
+    el.innerHTML = state.skills ? state.skills.map(skill => `<button type="button" class="agent-skill agent-option-row" data-agent-skill="${esc(skill.id)}" title="${esc(skill.description)}">
+      <span><strong>${esc(skillLabel(skill))}</strong></span>${icons.prompt}
+    </button>`).join('') : state.skillError ? '<button class="btn" type="button" data-agent-retry>重新读取能力</button>' : '<p class="note">正在读取专属能力…</p>';
+  }
+
+  const plansFence = /\x60{3}xiaoshasheng-plans\s*([\s\S]*?)\x60{3}/i;
+  const openFence = /\x60{3}xiaoshasheng-plans[\s\S]*$/i;
+  function replyText(turn) {
+    return [...turn.items.values()].join('\n\n').replace(plansFence, '').replace(openFence, '').trim();
+  }
+
+  function replyPlans(turn) {
+    const match = [...turn.items.values()].join('\n').match(plansFence);
+    if (!match) return [];
+    try {
+      const entries = JSON.parse(match[1]);
+      return Array.isArray(entries) ? entries.slice(0, 12).filter(row => row && typeof row.title === 'string' &&
+        typeof row.body === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.day) && lanes.includes(row.kind)) : [];
+    } catch { return []; }
+  }
+
+  function replyInline(value) {
+    return value.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map(part => {
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) return `<code>${esc(part.slice(1, -1))}</code>`;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return `<strong>${esc(part.slice(2, -2))}</strong>`;
+      return esc(part);
+    }).join('');
+  }
+
+  function replyMarkup(text) {
+    const listLine = /^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/;
+    const headings = /^\s*#{1,6}\s+(.+)$/;
+    const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
+    return text.split(/(```[^\n]*\n[\s\S]*?(?:```|$))/).map((section, index) => {
+      if (index % 2) return `<pre>${esc(section.replace(/^```[^\n]*\n|```$/g, ''))}</pre>`;
+      return section.trim().split(/\n\s*\n/).map(block => {
+        const lines = block.split('\n');
+        if (lines.length > 1 && lines[0].includes('|') && cells(lines[1]).every(cell => /^:?-{3,}:?$/.test(cell))) {
+          const row = (line, cell) => `<tr>${cells(line).map(value => `<${cell}>${replyInline(value)}</${cell}>`).join('')}</tr>`;
+          return `<div class="agent-table"><table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).map(line => row(line, 'td')).join('')}</tbody></table></div>`;
+        }
+        if (lines.every(line => /^\s*>/.test(line))) return `<blockquote>${replyInline(lines.map(line => line.replace(/^\s*>\s?/, '')).join('\n'))}</blockquote>`;
+        const parsedList = lines.map(line => line.match(listLine));
+        if (parsedList.every(item => item && Boolean(item[2]) === Boolean(parsedList[0]?.[2]))) {
+          const tag = parsedList[0][2] ? 'ol' : 'ul';
+          return `<${tag}>${parsedList.map(item => `<li>${replyInline(item[3])}</li>`).join('')}</${tag}>`;
+        }
+        const heading = lines[0].match(headings);
+        if (heading) return `<h4>${replyInline(heading[1])}</h4>${lines.length > 1 ? replyMarkup(lines.slice(1).join('\n')) : ''}`;
+        return block ? `<p>${replyInline(block)}</p>` : '';
+      }).join('');
+    }).join('');
+  }
+
+  const activityStates = { started: '开始', in_progress: '进行中', updated: '进行中', completed: '完成', failed: '未完成' };
+
+  function drawMessages(forceEnd = false) {
+    if (!mounted?.isConnected) return;
     const transcript = mounted.querySelector('[data-agent-transcript]');
-    transcript.innerHTML = state.messages.length ? state.messages.map(replyHTML).join('') : `<div class="agent-empty">
-      <span class="agent-empty-icon">${icon('M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-4A7.5 7.5 0 1 1 20 11.5zM9 11.5h1m2 0h1m2 0h1')}</span>
-      <b>亮哥，下一条拍什么？</b>
-      <span>从上面的指令挑一句，或把手头的稿子发过来。</span>
-    </div>`;
-    transcript.scrollTop = transcript.scrollHeight;
+    const toEnd = forceEnd || transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 90;
+    const expanded = new Set([...transcript.querySelectorAll('details[open]')].map(el => el.dataset.activity));
+    transcript.innerHTML = state.messages.length ? state.messages.map((turn, i) => {
+      const activity = [...turn.activity.values()];
+      const completed = turn.done && !turn.error;
+      return `<article class="agent-exchange">
+        <div class="agent-user"><div>${esc(turn.prompt)}</div></div>
+        <div class="agent-byline">小沙僧 <small>${turn.example ? '示例' : esc(turn.model || 'Codex')}${turn.reasoningEffort ? ` · ${esc(effortNames[turn.reasoningEffort] || turn.reasoningEffort)}` : ''}${state.active === turn ? ' · 正在回复' : ''}</small></div>
+        ${activity.length ? `<details class="agent-steps" data-activity="${i}" ${expanded.has(String(i)) ? 'open' : ''}>
+          <summary>处理过程 <span>${activity.length} 项</span></summary>
+          <ol>${activity.map(event => `<li><b>${esc(event.title || '处理请求')}</b>${activityStates[event.status] ? ` · ${activityStates[event.status]}` : ''}</li>`).join('')}</ol>
+        </details>` : ''}
+        <div class="agent-reply-text">${replyMarkup(replyText(turn))}</div>
+        ${turn.error ? `<p class="agent-error">${esc(turn.error)}</p>` : ''}
+        ${completed && replyText(turn) ? `<div class="btns agent-reply-actions">
+          <button class="btn" type="button" data-agent-copy="${i}">复制内容</button>
+          ${replyPlans(turn).length ? `<button class="btn" type="button" data-agent-add="${i}">加入排期</button>` : ''}
+        </div>` : ''}
+      </article>`;
+    }).join('') : '';
+    if (toEnd) transcript.scrollTop = transcript.scrollHeight;
   }
 
-  function announce(text) {
-    if (mounted?.isConnected) mounted.querySelector('[data-agent-status]').textContent = text;
+  function applyEvent(turn, type, data) {
+    if (state.active !== turn) return;
+    const itemId = data.itemId || 'reply';
+    const showing = state.sessionId === turn.sessionId;
+    if (type === 'thread' && data.threadId) {
+      turn.threadId = data.threadId;
+      if (showing) state.threadId = data.threadId;
+    }
+    if (type === 'session' && data.session) {
+      turn.saved = true;
+      saveSession(data.session);
+      if (showing) state.threadId = data.session.threadId;
+    }
+    if (type === 'activity') turn.activity.set(data.id || data.type, data);
+    if (type === 'delta' && typeof data.text === 'string') turn.items.set(itemId, (turn.items.get(itemId) || '') + data.text);
+    if (type === 'message' && typeof data.text === 'string') turn.items.set(itemId, data.text);
+    if (type === 'error') {
+      throw Object.assign(new Error(data.message || '这次对话没能完成。'), { code: data.code });
+    }
+    if (type === 'done') {
+      turn.done = true;
+      turn.usage = data.usage;
+      if (state.catalog?.engine) state.catalog.engine.connected = true;
+      if (showing && data.threadId) state.threadId = data.threadId;
+    }
+    if (showing) drawMessages();
   }
 
-  function stream(message) {
-    if (state.active !== message) return;
-    message.progress = Math.min(message.progress + Math.max(8, Math.ceil(message.reply.body.length / 29)), message.reply.body.length);
-    if (mounted?.isConnected) {
-      const index = state.messages.indexOf(message);
-      const transcript = mounted.querySelector('[data-agent-transcript]');
-      const text = transcript.querySelector(`[data-agent-reply="${index}"]`);
-      if (text) text.textContent = message.reply.body.slice(0, message.progress);
-      transcript.scrollTop = transcript.scrollHeight;
+  async function readEvents(response, turn) {
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(error.error || `请求失败（${response.status}）`), { code: error.code });
     }
-    if (message.progress < message.reply.body.length) {
-      setTimeout(() => stream(message), 25);
-      return;
+    if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) throw new Error('这次没有收到回复，可以再试一次。');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop();
+        for (const event of events) {
+          const lines = event.split(/\r?\n/);
+          const type = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+          const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+          if (type && data) applyEvent(turn, type, JSON.parse(data));
+        }
+        if (done) break;
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
-    message.done = true;
-    state.active = null;
-    const index = state.messages.indexOf(message);
-    if (message.reply.audit) state.audit = message.reply.audit;
-    if (mounted?.isConnected) {
-      const actions = mounted.querySelector(`[data-agent-actions="${index}"]`);
-      if (actions) actions.hidden = false;
-      actions?.closest('.agent-reply')?.querySelector('.agent-byline small')?.remove();
-      const transcript = mounted.querySelector('[data-agent-transcript]');
-      transcript.scrollTop = transcript.scrollHeight;
-    }
-    refreshControls();
-    announce(message.reply.audit ? `回复写好了。人设贴合分 ${assessment().score} / 100。` : '回复写好了。');
+    if (!turn.done) throw new Error('回复中断，可以再发一次。');
   }
 
-  function send(text) {
+  function inputDrafts() {
+    // 保留这个浏览器的日历草稿，正文供本轮对话参考。
+    let remaining = 24000;
+    const drafts = [];
+    for (const { day, title, kind, body } of xiaoshasheng.plans().slice(-50)) {
+      const row = { day, title: title.slice(0, 150), kind: kind.slice(0, 40), body: body.slice(0, 450) };
+      remaining -= new TextEncoder().encode(JSON.stringify(row)).length;
+      if (remaining < 0) break;
+      drafts.push(row);
+    }
+    return drafts;
+  }
+
+  async function send(text) {
     const prompt = text.trim();
-    if (!prompt || state.active || !mounted?.isConnected) return;
-    const reply = replyFor(prompt, state.last, state.skills);
-    reply.steps = skillSteps(reply, state.skills);
-    if (state.skills.quote && reply.kind !== 'audit') {
-      reply.body += '\n\n模拟热评备选｜“有些歌头一遍没听懂，过几年再听，忽然听懂了。”';
-    }
-    const message = { prompt, reply, progress: 0, done: false };
-    state.messages.push(message);
-    state.last = reply;
-    state.active = message;
+    if (!prompt || !state.model || state.active || !mounted?.isConnected) return;
+    const choice = modelsForUI().find(model => model.slug === state.model);
+    if (!choice || !state.sessions) return;
+    const selectedSkill = state.selectedSkill;
+    const turn = { prompt, model: choice.slug, reasoningEffort: activeEffort(choice), sandbox: state.sandbox,
+      sessionId: state.sessionId, threadId: state.threadId, controller: new AbortController(), activity: new Map(), items: new Map() };
+    state.messages.push(turn);
+    state.active = turn;
     state.draft = '';
     mounted.querySelector('[data-agent-input]').value = '';
+    mounted.querySelector('[data-agent-status]').textContent = '小沙僧正在回复';
+    drawMessages();
     const transcript = mounted.querySelector('[data-agent-transcript]');
-    if (state.messages.length === 1) transcript.replaceChildren();
-    transcript.insertAdjacentHTML('beforeend', replyHTML(message, state.messages.length - 1));
     transcript.scrollTop = transcript.scrollHeight;
-    refreshControls();
-    announce('小沙僧正在写。');
-    setTimeout(() => stream(message), 100);
+    state.picker = '';
+    updateControls();
+    try {
+      if (!turn.sessionId) {
+        const { session } = await sessionChange('POST', '', { title: sessionTitle(prompt), group: sessionGroup(prompt, selectedSkill), model: turn.model });
+        turn.sessionId = session.id;
+        if (state.active !== turn) return;
+        saveSession(session);
+        if (!state.sessionId && state.messages.includes(turn)) {
+          state.sessionId = session.id;
+          try { localStorage.setItem(sessionKey, session.id); } catch {}
+          drawHistory();
+          updateControls();
+        }
+      }
+      const response = await fetch('/api/agent/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: turn.controller.signal,
+        body: JSON.stringify({ message: prompt, model: turn.model, threadId: turn.threadId, sessionId: turn.sessionId,
+          ...(turn.reasoningEffort && { reasoningEffort: turn.reasoningEffort }), sandbox: turn.sandbox,
+          ...(selectedSkill && { selectedSkill }), calendarDrafts: inputDrafts() }),
+      });
+      await readEvents(response, turn);
+    } catch (error) {
+      turn.error = turn.controller.signal.aborted ? '已停止' : error.message;
+      if (error.code === 'model_unavailable') {
+        if (mounted?.isConnected && state.sessionId === turn.sessionId && !state.draft) {
+          state.draft = prompt;
+          mounted.querySelector('[data-agent-input]').value = prompt;
+        }
+        loadCatalog();
+      }
+    } finally {
+      if (state.active === turn) {
+        state.active = null;
+        drawMessages();
+        updateControls();
+        if (mounted?.isConnected) mounted.querySelector('[data-agent-status]').textContent = turn.error || '回复已完成';
+      }
+    }
   }
 
   async function photoData(file) {
@@ -462,76 +665,153 @@ const xiaoshashengAgent = (() => {
     }
   }
 
+
   function mount(root) {
-    if (!root || mounted === root) return;
+    if (!root || root === mounted) return;
     mounted = root;
     const input = root.querySelector('[data-agent-input]');
     const file = root.querySelector('[data-agent-file]');
     input.value = state.draft;
-    showMessages();
-    refreshControls();
+    drawMessages();
+    updateControls();
+    drawSkills();
+    if (!state.catalog && !state.catalogError) loadCatalog();
+    if (!state.sessions && !state.sessionError) loadSessions();
+    drawHistory();
+    const search = root.querySelector('[data-agent-search]');
+    search.value = state.search;
+    search.addEventListener('input', () => { state.search = search.value; drawHistory(); });
+    root.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && state.picker) {
+        const picker = state.picker;
+        state.picker = '';
+        drawRunOptions();
+        root.querySelector(`[data-agent-picker="${picker}"]`)?.focus();
+      }
+    });
     root.addEventListener('submit', event => {
       if (!event.target.matches('[data-agent-form]')) return;
       event.preventDefault();
       send(input.value);
     });
-    input.addEventListener('input', () => { state.draft = input.value; });
+    input.addEventListener('input', () => { state.draft = input.value; updateSendButton(); });
     input.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       send(input.value);
     });
     root.addEventListener('change', event => {
-      const target = event.target;
-      if (target === file) {
-        choosePhoto(file);
-        return;
-      }
-      if (!target.matches('[data-agent-skill]')) return;
-      state.skills[target.dataset.agentSkill] = target.checked;
-      try { localStorage.setItem(skillKey, JSON.stringify(state.skills)); }
-      catch { /* 当前对话仍可使用开关。 */ }
-      refreshControls();
+      if (event.target === file) choosePhoto(file);
     });
     root.addEventListener('click', async event => {
       const button = event.target.closest('button');
+      if (state.picker && !event.target.closest('[data-agent-run-options]')) {
+        state.picker = '';
+        drawRunOptions();
+      }
       if (!button || button.disabled) return;
       if (button.matches('[data-agent-new]')) {
-        state.messages = [];
-        state.active = null;
-        state.last = null;
-        state.audit = null;
-        state.draft = input.value = '';
-        showMessages();
-        refreshControls();
+        selectSession(null);
         input.focus();
+      } else if (button.dataset.agentPicker != null) {
+        state.picker = state.picker === button.dataset.agentPicker ? '' : button.dataset.agentPicker;
+        const picker = button.dataset.agentPicker;
+        drawRunOptions();
+        const panel = root.querySelector('[data-agent-option-panel]');
+        (panel?.querySelector('button:not([disabled])') || panel || root.querySelector(`[data-agent-picker="${picker}"]`))?.focus();
+      } else if (button.dataset.agentModel != null) {
+        state.model = button.dataset.agentModel;
+        state.effort = '';
+        try { localStorage.setItem(modelKey, state.model); localStorage.removeItem(effortKey); } catch {}
+        closePicker('model');
+      } else if (button.dataset.agentEffort != null) {
+        state.effort = button.dataset.agentEffort;
+        try { localStorage.setItem(effortKey, state.effort); } catch {}
+        closePicker('effort');
+      } else if (button.dataset.agentSandbox != null) {
+        state.sandbox = button.dataset.agentSandbox;
+        closePicker('sandbox');
+      } else if (button.dataset.agentOpen != null) {
+        selectSession(button.dataset.agentOpen);
+      } else if (button.dataset.agentPin != null || button.matches('[data-agent-current-pin]')) {
+        const session = state.sessions?.find(row => row.id === (button.dataset.agentPin || state.sessionId));
+        if (!session) return;
+        try {
+          saveSession((await sessionChange('PATCH', session.id, { pinned: !session.pinned })).session);
+          updateControls();
+        } catch (error) { toast(error.message); }
+      } else if (button.dataset.agentDelete != null) {
+        const session = state.sessions?.find(row => row.id === button.dataset.agentDelete);
+        if (!session || !confirm(`删除「${session.title}」？`)) return;
+        try {
+          await sessionChange('DELETE', session.id);
+          state.sessions = state.sessions.filter(row => row.id !== session.id);
+          if (state.active?.sessionId === session.id) state.active.controller.abort();
+          if (state.sessionId === session.id) selectSession(null);
+          else drawHistory();
+        } catch (error) { toast(error.message); }
+      } else if (button.matches('[data-agent-history-toggle]')) {
+        state.leftClosed = !state.leftClosed;
+        updateControls();
+        root.querySelector(state.leftClosed ? '.agent-reopen-history' : '.agent-history [data-agent-history-toggle]')?.focus();
+      } else if (button.matches('[data-agent-profile-toggle]')) {
+        state.rightClosed = !state.rightClosed;
+        updateControls();
+      } else if (button.matches('[data-agent-skills-jump]')) {
+        state.rightClosed = false;
+        updateControls();
+        root.querySelector('#agent-toolbox').focus();
+      } else if (button.matches('[data-agent-settings]')) {
+        const engine = state.catalog?.engine;
+        const dialog = root.querySelector('[data-agent-dialog]');
+        dialog.querySelector('[data-agent-settings-content]').innerHTML = `<dl class="kv">
+          <dt>对话</dt><dd>${engine?.connected ? '可用' : engine?.installed ? '等待首次使用' : '暂不可用'}</dd>
+          <dt>默认模型</dt><dd>${esc(state.catalog?.defaultModel || '未配置')}</dd>
+          <dt>专属能力</dt><dd>${state.skills?.length ?? '–'} 项</dd>
+        </dl>`;
+        dialog.showModal();
+      } else if (button.matches('[data-agent-settings-close]')) {
+        root.querySelector('[data-agent-dialog]').close();
+      } else if (button.matches('[data-agent-retry-sessions]')) {
+        loadSessions().then(updateControls);
+      } else if (button.dataset.agentInsert != null) {
+        const text = prompts[Number(button.dataset.agentInsert)];
+        if (text) input.value = state.draft = state.draft ? state.draft.trimEnd() + '\n' + text : text;
+        state.picker = '';
+        drawRunOptions();
+        updateSendButton();
+        input.focus();
+      } else if (button.matches('[data-agent-stop]')) {
+        state.active?.controller.abort();
+      } else if (button.matches('[data-agent-retry]')) {
+        loadCatalog();
       } else if (button.matches('[data-agent-photo]')) {
         file.click();
-      } else if (button.dataset.agentStory != null) {
-        input.value = state.draft = `用大吧台口播五步法，写「${stories[button.dataset.agentStory].title}」的采访脚本。`;
+      } else if (button.matches('[data-agent-clear]')) {
+        state.selectedSkill = '';
+        updateControls();
+      } else if (button.dataset.agentSkill != null) {
+        const skill = state.skills.find(skill => skill.id === button.dataset.agentSkill);
+        if (!skill) return;
+        state.selectedSkill = skill.id;
+        input.value = state.draft || `用「${skillLabel(skill)}」帮我`;
+        state.draft = input.value;
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
-      } else if (button.dataset.agentPrompt != null) {
-        send(prompts[button.dataset.agentPrompt]);
+        updateControls();
       } else if (button.dataset.agentCopy != null) {
-        const message = state.messages[button.dataset.agentCopy];
-        if (!message?.done) return;
+        const turn = state.messages[button.dataset.agentCopy];
         try {
-          await navigator.clipboard.writeText(message.reply.body);
+          await navigator.clipboard.writeText(replyText(turn));
           toast('已复制内容');
-        } catch {
-          toast('复制失败，可以选中回复手动复制');
-        }
+        } catch { toast('复制失败，可以选中回复手动复制'); }
       } else if (button.dataset.agentAdd != null) {
-        const message = state.messages[button.dataset.agentAdd];
-        if (!message?.done) return;
+        const turn = state.messages[button.dataset.agentAdd];
         try {
-          const count = xiaoshasheng.addPlans(message.reply.plans);
-          refreshControls();
+          const count = xiaoshasheng.addPlans(replyPlans(turn));
           toast(count ? `已加入日历，${count} 条排期` : '已经在日历里了');
-        } catch {
-          toast('没能保存排期，请再试一次');
-        }
+          updateControls();
+        } catch { toast('没能保存排期，请再试一次'); }
       }
     });
   }

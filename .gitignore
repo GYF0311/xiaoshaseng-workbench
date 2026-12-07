@@ -9,6 +9,8 @@ state/
 scripts-*.sh
 MAINTENANCE.md
 demo/
+agent-context/sessions.json
+agent-context/sessions.json.*.tmp
 src/*.local.mjs
 
 .superpowers/

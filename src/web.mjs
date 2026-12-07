@@ -11,6 +11,9 @@ import { review } from './review.mjs';
 import { accessEmail } from './access.mjs';
 import { readArchiveNotes, saveArchiveNotes } from './archive-notes.mjs';
 import { initLogin, sessionOk, handleLogin } from './login.mjs';
+import { buildWorkbench } from './workbench-data.mjs';
+import { agentChat, agentModels, agentSkills } from './agent-chat.mjs';
+import { agentSessions } from './agent-sessions.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
@@ -18,7 +21,7 @@ const isDemo = W.demo === 'xiaoshasheng';
 const demoName = '小沙僧';
 const demoPhoto = '/static/xiaoshasheng-bar.jpg';
 const demoRoutes = new Set(['/', '/board', '/p', '/api/overview', '/api/episode', '/cover', '/manifest.webmanifest',
-  '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
+  '/api/agent/models', '/api/agent/skills', '/api/agent/chat', '/api/agent/sessions', '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 function dashboardPage(file) {
   const page = fs.readFileSync(path.join(DIR, 'web', file), 'utf8');
@@ -189,10 +192,32 @@ const readJson = (req, limit = 20000) => new Promise((res, rej) => { let b = '';
 const snapConfig = () => JSON.parse(JSON.stringify(config));
 const rollbackConfig = (backup) => { for (const k of Object.keys(config)) delete config[k]; Object.assign(config, backup); };
 
+async function overview() {
+  const salesOnly = !!SITE?.salesOnly, salesNow = Date.now(), range = salesOnly && salesDateRange(salesNow);
+  const readable = matchesSiteData(getMeta('siteShopName'));
+  const siteDays = !readable ? [] : salesOnly ? db.prepare('SELECT * FROM site_daily WHERE day>=? AND day<=? ORDER BY day').all(range.start, range.today) : db.prepare('SELECT * FROM site_daily ORDER BY day').all();
+  const sales = salesOnly ? buildSalesSummary({ days: siteDays, now: salesNow,
+    orders: readable ? db.prepare('SELECT id,title,amount,status,time,kind FROM site_orders ORDER BY time DESC,id DESC LIMIT 10').all() : [],
+    syncedAt: readable && getMeta('siteLiveSyncedAt'), ordersSyncedAt: readable && getMeta('siteOrdersSyncedAt'), error: getMeta('siteError'), ordersError: getMeta('siteOrdersError') }) : null;
+  const episodeRows = episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e));
+  return { name: config.name || '麦田', siteOn: !!SITE, siteSalesOnly: salesOnly, siteSyncedAt: SITE ? getMeta('siteSyncedAt') : '', siteError: SITE ? getMeta('siteError') : '', learn: learnOn(config) ? learnUrl('maitian-board') : '', siteName: SITE ? SITE.name : '', siteLogo: !!(SITE && config.site.logo), board: config.board && config.board.url, driver: config.driver,
+    ...(isDemo && { demo: true }),
+    episodes: episodeRows, actions: actions.slice(-8).reverse(),
+    site: { days: siteDays, channels: readable && !salesOnly ? db.prepare('SELECT * FROM site_channels ORDER BY revenue DESC').all() : [],
+      campaigns: readable && !salesOnly ? db.prepare('SELECT * FROM site_campaigns ORDER BY reg DESC').all() : [], campaignsOn: SITE && !salesOnly && getMeta('siteCampaigns') === 'on', ...(sales && { sales }) },
+    metrics: db.prepare('SELECT day, episode_id, platform, views, likes, comments, favorites, shares FROM metrics ORDER BY day').all(),
+    followers: db.prepare("SELECT day, platform, total, gain, loss, source FROM followers WHERE day >= date('now','localtime','-40 day') ORDER BY day").all(),
+    samples: db.prepare('SELECT ts, episode_id, platform, views FROM samples ORDER BY ts').all(),
+    feed: feed(), health: { nas: fs.existsSync(config.rootPath), chrome: !isDemo && await chromeUp(), metricsDay: getMeta('metricsDay') || '', doctorDay: getMeta('doctorDay') || '', platforms: isDemo ? [] : platformList() }, now: new Date().toISOString() };
+}
+
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x');
   if (isDemo && !demoRoutes.has(u.pathname)) return send(res, 404, { error: '演示没有这个入口' });
-  if (isDemo && req.method !== 'GET') return send(res, 405, { error: '演示数据只读' }, undefined, { allow: 'GET' });
+  if (isDemo && u.pathname !== '/api/agent/sessions') {
+    const method = u.pathname === '/api/agent/chat' ? 'POST' : 'GET';
+    if (req.method !== method) return send(res, 405, { error: '请求方法不支持' }, undefined, { allow: method });
+  }
   // 访问控制：前面挂了 Cloudflare Access（邮箱验证码）就认它的登录凭证；否则用口令（第一次带 ?key= 进来，之后用 cookie）
   if (/^\/static\/icon-\d+\.png$/.test(u.pathname)) return send(res, 200, fs.readFileSync(path.join(DIR, 'web', path.basename(u.pathname))), 'image/png', { 'cache-control': 'max-age=86400' });   // 主屏幕图标不用登录
   if (u.pathname === '/api/widget/img') {   // 小组件图片：头像（config.web.avatar）或最新一期封面缩略图，同一个只读口令
@@ -223,6 +248,19 @@ async function handle(req, res) {
     }
     if (LOGIN) return u.pathname.startsWith('/api/') ? send(res, 401, { error: '需要登录' }) : send(res, 302, '', 'text/plain', { location: '/login' });
     return send(res, 401, '<meta charset="utf-8"><body style="font:16px system-ui;padding:40px">需要访问口令。请用带 <code>?key=…</code> 的地址打开一次。</body>', 'text/html; charset=utf-8');
+  }
+  if (isDemo && u.pathname.startsWith('/api/agent/')) {
+    const host = req.headers.host || '';
+    const origin = req.headers.origin;
+    if (!/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host) ||
+        !['127.0.0.1', '::1'].includes(req.socket.remoteAddress) ||
+        ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site']) || (origin && origin !== `http://${host}`)) {
+      return send(res, 403, { error: '请从本机打开小沙僧。' });
+    }
+    if (u.pathname === '/api/agent/models') return send(res, 200, agentModels());
+    if (u.pathname === '/api/agent/skills') return send(res, 200, agentSkills());
+    if (u.pathname === '/api/agent/sessions') return agentSessions(req, res, u);
+    return agentChat(req, res, { workbench: async ({ calendarDrafts }) => buildWorkbench(await overview(), calendarDrafts) });
   }
   const scheduleRoute = u.pathname === '/api/schedules';
   const integrationsView = u.pathname === '/api/integrations' && req.method === 'GET';
@@ -260,22 +298,9 @@ async function handle(req, res) {
     return send(res, 200, widgetPage(widgetScript(req, 'maitian-loader.js')), 'text/html; charset=utf-8');
   }
   if (u.pathname === '/api/overview') {
-    const salesOnly = !!SITE?.salesOnly, salesNow = Date.now(), range = salesOnly && salesDateRange(salesNow);
-    const readable = matchesSiteData(getMeta('siteShopName'));
-    const siteDays = !readable ? [] : salesOnly ? db.prepare('SELECT * FROM site_daily WHERE day>=? AND day<=? ORDER BY day').all(range.start, range.today) : db.prepare('SELECT * FROM site_daily ORDER BY day').all();
-    const sales = salesOnly ? buildSalesSummary({ days: siteDays, now: salesNow,
-      orders: readable ? db.prepare('SELECT id,title,amount,status,time,kind FROM site_orders ORDER BY time DESC,id DESC LIMIT 10').all() : [],
-      syncedAt: readable && getMeta('siteLiveSyncedAt'), ordersSyncedAt: readable && getMeta('siteOrdersSyncedAt'), error: getMeta('siteError'), ordersError: getMeta('siteOrdersError') }) : null;
-    const episodeRows = episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e));
-    return send(res, 200, { name: config.name || '麦田', siteOn: !!SITE, siteSalesOnly: salesOnly, siteSyncedAt: SITE ? getMeta('siteSyncedAt') : '', siteError: SITE ? getMeta('siteError') : '', learn: learnOn(config) ? learnUrl('maitian-board') : '', siteName: SITE ? SITE.name : '', siteLogo: !!(SITE && config.site.logo), board: config.board && config.board.url, driver: config.driver,
-      ...(isDemo && { demo: true }),
-      episodes: episodeRows, actions: actions.slice(-8).reverse(),
-      site: { days: siteDays, channels: readable && !salesOnly ? db.prepare('SELECT * FROM site_channels ORDER BY revenue DESC').all() : [],
-        campaigns: readable && !salesOnly ? db.prepare('SELECT * FROM site_campaigns ORDER BY reg DESC').all() : [], campaignsOn: SITE && !salesOnly && getMeta('siteCampaigns') === 'on', ...(sales && { sales }) },
-      metrics: db.prepare('SELECT day, episode_id, platform, views, likes, comments, favorites, shares FROM metrics ORDER BY day').all(),
-      followers: db.prepare("SELECT day, platform, total, gain, loss, source FROM followers WHERE day >= date('now','localtime','-40 day') ORDER BY day").all(),
-      samples: db.prepare('SELECT ts, episode_id, platform, views FROM samples ORDER BY ts').all(),
-      feed: feed(), health: { nas: fs.existsSync(config.rootPath), chrome: !isDemo && await chromeUp(), metricsDay: getMeta('metricsDay') || '', doctorDay: getMeta('doctorDay') || '', platforms: isDemo ? [] : platformList() }, now: new Date().toISOString() });
+    const data = await overview();
+    if (isDemo) data.workbench = buildWorkbench(data);
+    return send(res, 200, data);
   }
   if (u.pathname === '/site-logo') { const f = SITE && config.site.logo && path.resolve(ROOT, config.site.logo); return f && fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), /\.svg$/.test(f) ? 'image/svg+xml' : /\.jpe?g$/.test(f) ? 'image/jpeg' : 'image/png', { 'cache-control': 'max-age=3600' }) : send(res, 404, ''); }
   if (u.pathname === '/api/archive-notes') {

@@ -210,7 +210,7 @@ function insights(cur, ref) {
   const out = [], add = (k, tag, html) => out.push(`<div class="in"><em class="${k}">${tag}</em><div>${html}</div></div>`);
   if (O.demo) {
     const styles = ['k3', '', 'k3', 'k4'];
-    xiaoshasheng.boardDiagnostics.forEach(([label, detail], i) => add(styles[i] || '', esc(label), esc(detail)));
+    O.workbench.board.diagnostics.forEach(([label, detail], i) => add(styles[i] || '', esc(label), esc(detail)));
     return out.join('');
   }
   // 1 涨粉主力
@@ -415,7 +415,7 @@ function render() {
   const card = (p) => {
     const tot = latest(p), a = gainN(p, 1), b = gainN(p, 7), tc = task(cur, p), mc = M(cur, p), mr = M(prev || ref, p), on = tc && tc.state === 'published';
     const sp = sparkLine(p);
-    const plan = demo && xiaoshasheng.platformPlans[p];
+    const plan = demo && O.workbench.board.platformPlans[p];
     const footer = plan ? `<div class="ft"><div><span>${esc(plan[0])}</span><b title="${esc(plan[1])}">${esc(plan[1])}</b></div></div>` : `<div class="ft"><div><span title="${cur ? esc(cur.name) : ''}">${cur ? esc(cur.nick) : '本期'}</span><b>${on && mc ? fmt(mc.views) : tc ? esc(tc.stateCn) : '–'}</b></div><div>${prev || ref ? `<span title="${esc((prev || ref).name)}">${esc((prev || ref).nick)}</span>` : '上期'}<b>${mr ? fmt(mr.views) : '–'}${mr && mr.views >= 50 ? `<span style="display:block;font-weight:400;font-size:11.5px;color:var(--t3)">互动率 ${pct(inter(mr), mr.views, 1)}</span>` : ''}</b></div></div>`;
     return `<div class="panel pc" style="--c:var(--p-${p})"><div class="nm">${logo(p)}${PN[p]}<small>${FAN_WORD[p] || '粉丝'}</small></div>
       <div class="val">${kfmt(tot)}</div><div class="gl">${demo && ['netease', 'qqmusic'].includes(p) ? '<span class="gpill">存量底盘</span>' : `${gp('今日', a)}${gp('7 天', b)}${a == null && b == null ? '<span class="gpill">今天开始记录</span>' : ''}`}</div>
@@ -439,7 +439,7 @@ function render() {
       <div class="fans-comp"><div class="comp-bar">${compSegs || '<i></i>'}</div><div class="comp-legend">${compLegend}</div></div>
       <div class="ph" style="margin:8px 0 2px;flex-wrap:wrap;row-gap:2px"><h3 style="font-size:12px;color:var(--t2);font-weight:500;white-space:nowrap;flex:1 1 100%">粉丝走势 · 近 30 天（各平台堆叠）</h3><span class="note" style="flex:1 1 100%;text-align:left;font-size:9.5px;white-space:nowrap;overflow:hidden">${FANP.filter(p => gainN(p, 2) != null).map(p => `<i class="sw" style="width:7px;height:7px;margin:0 4px 0 8px;background:var(--p-${p})"></i>${PN[p]}`).join('')}</span></div>
       <div class="pb chart" id="c-fans"></div>
-      <div class="cap"><span class="ht">${demo ? '网易云 139,884 条评论 · 抖音新号先冲 1 万，再冲 10 万' : noHist.length ? `${noHist.map(p => PN[p]).join('、')}后台不给历史，从今天开始记；涨跌只统计${cover7.map(p => PN[p]).join('、') || '有历史的平台'}` : '全部平台都有记录'}</span></div></div>
+      <div class="cap"><span class="ht">${demo ? `网易云 ${fmt(O.workbench.board.neteaseComments)} 条评论 · 抖音新号先冲 1 万，再冲 10 万` : noHist.length ? `${noHist.map(p => PN[p]).join('、')}后台不给历史，从今天开始记；涨跌只统计${cover7.map(p => PN[p]).join('、') || '有历史的平台'}` : '全部平台都有记录'}</span></div></div>
     <div class="panel"><div class="ph"><h3>${demo ? '白亮运营诊断' : '数据分析'}</h3><span class="note">${demo ? '演示数据' : '按规则自动算，每天更新'}</span></div><div class="pb ins">${insights(cur, ref)}</div></div>
   </div>
 
