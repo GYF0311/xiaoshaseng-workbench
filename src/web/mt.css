@@ -291,3 +291,19 @@ summary .lg{--s:24px}summary b{width:70px;font-weight:600;flex:none}summary span
 .archive-notes input, .archive-notes textarea { box-sizing: border-box; width: 100%; font: inherit; padding: 8px; }
 .archive-notes textarea { min-height: 64px; resize: vertical; }
 .archive-notes fieldset > button { justify-self: start; }
+
+/* 小沙僧演示沿用同一组大屏卡片、配色和状态样式。 */
+.xss-topbar .nav{flex-wrap:wrap}
+.xss-topbar .tag{letter-spacing:0;color:var(--t2)}
+.demo-board,.page.xss-page{--p-netease:#ed2434;--p-qqmusic:#159861;--p-weibo:#e35d3d}
+.demo-board .hero .eyebrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.demo-board .hero .eyebrow .btn{font-size:11px;padding:4px 10px}
+.demo-board .hero .plats{flex-wrap:wrap}
+.demo-board .hero .pl{flex:none}
+.demo-board .hero .pl :is(b,span){font-size:10px}
+.xss-page .cal-e[aria-current=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.xss-page .cal-draft{margin-top:var(--gap)}
+.xss-archive-note{color:var(--t2);font-size:12px;margin:0 0 10px}
+.demo-board .pc .ft{grid-template-columns:minmax(0,1fr)}
+.demo-board .pc .ft b{overflow-wrap:anywhere}
+.demo-board .hero h2,.demo-board .hero h2 .ht{white-space:normal;text-wrap:balance}

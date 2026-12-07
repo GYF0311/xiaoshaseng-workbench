@@ -1,3 +1,11 @@
+# 小沙僧 · 白亮 AI 运营工作台
+
+运行 `node src/demo.mjs`，打开 [本地演示](http://localhost:8788/?key=demo)。大屏、日历和档案沿用麦田的原有页面，数据用本地样例。小沙僧的对话、人设体检、排期和换图也在本地演示，无需平台登录或大模型接口。
+
+`node src/demo.mjs --reset` 可重建大屏和档案的演示数据。Agent 加进日历的选题和替换的人设图保存在当前浏览器。
+
+## 上游项目 · 麦田
+
 <p align="center"><img src="docs/readme/banner.png" alt="麦田 · 给多平台博主的开源工作台" /></p>
 
 <p align="center">
@@ -37,7 +45,7 @@
 <p align="center"><sub>一期视频从写文案到上线（47 秒，各平台发布页为示意，数据是作者第 4 期的真实文案和封面）· <a href="https://github.com/CzzzzzzJ/mdldm-maitian/releases/download/media/maitian-publish.mp4">高清 MP4</a></sub></p>
 
 <p align="center"><img src="docs/screenshots/board.jpg" alt="麦田大屏：最新一期轮播、粉丝、数据分析、各平台卡片（演示数据）" /></p>
-<p align="center"><sub>大屏（演示数据，<code>node src/demo.mjs</code> 就能看到）</sub></p>
+<p align="center"><sub>麦田原版大屏</sub></p>
 
 | 日历：分发计划 | 单期复盘：同龄对比 | 每期转化漏斗 |
 |---|---|---|
@@ -109,7 +117,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-window
 
 ```bash
 git clone https://github.com/CzzzzzzJ/mdldm-maitian.git && cd mdldm-maitian
-node src/demo.mjs                       # 先用假数据看看效果：http://localhost:8788/?key=demo
+node src/demo.mjs                       # 打开小沙僧演示：http://localhost:8788/?key=demo
 node src/init.mjs                       # 安装向导：检查环境、生成 config.json、装开机自启；在专用 Chrome 里从应用商店添加麦田发布助手、登录各平台
 node src/hub.mjs doctor                 # 登录完检查各平台登录态和上传页（不上传、不填写）
 ```

@@ -163,7 +163,7 @@ function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1
 // 每日净增：按平台堆叠的柱，发布日打标记
 function drawFans(el, days, marks) {
   const w = el.clientWidth, h = el.clientHeight; if (w < 60 || h < 60) return;
-  const L = 40, R = 56, T = 22, B = 20, n = days.length, pw = w - L - R, ph = h - T - B, band = pw / Math.max(n - 1, 1);
+  const L = O.demo ? 54 : 40, R = 56, T = 22, B = 20, n = days.length, pw = w - L - R, ph = h - T - B, band = pw / Math.max(n - 1, 1);
   // 每个平台取「最近一次记录值」逐步向前补齐；完全没记录的平台不画
   const series = FANP.map(p => { const arr = []; let last = null; for (const d of days) { const v = F[p] && F[p][d]; if (v != null) last = v; arr.push(last); } return { p, arr }; }).filter(s => s.arr.some(v => v != null));
   if (!series.length) { el.innerHTML = '<div class="empty" style="position:absolute;inset:0">还没有粉丝记录</div>'; return; }
@@ -208,6 +208,11 @@ function sparkLine(p) {
 // —— 数据分析：按规则算出几句结论，算不出来的不写 ——
 function insights(cur, ref) {
   const out = [], add = (k, tag, html) => out.push(`<div class="in"><em class="${k}">${tag}</em><div>${html}</div></div>`);
+  if (O.demo) {
+    const styles = ['k3', '', 'k3', 'k4'];
+    xiaoshasheng.boardDiagnostics.forEach(([label, detail], i) => add(styles[i] || '', esc(label), esc(detail)));
+    return out.join('');
+  }
   // 1 涨粉主力
   const g7 = FANP.map(p => ({ p, v: gainN(p, 7) })).filter(x => x.v != null).sort((a, b) => b.v - a.v);
   if (g7.length) { const tot = g7.reduce((s, x) => s + x.v, 0); add('k3', '涨粉', `近 7 天涨粉最多的是<b>${PN[g7[0].p]} ${sgn(g7[0].v)}</b>${g7.length > 1 ? `，占 ${g7.map(x => PN[x.p]).join('、')} 合计 ${sgn(tot)} 的 <b>${pct(g7[0].v, tot)}</b>` : ''}。`); }
@@ -239,17 +244,22 @@ function insights(cur, ref) {
 }
 
 function heroHTML(cur, prev) {
-  const now = Date.now(), at = epAt(cur);
+  const now = Date.now(), at = epAt(cur), demo = O.demo;
   const pubN = cur.tasks.filter(t => t.state === 'published').length, sch = cur.tasks.filter(t => t.state === 'scheduled').length, todo = cur.tasks.filter(t => ['awaiting_user', 'filled'].includes(t.state)).length, bad = cur.tasks.filter(t => ['failed', 'not_logged_in'].includes(t.state)).length;
   const plan = cur.tasks.filter(t => t.state === 'planned').length;
-  const st = bad ? `${bad} 个平台异常` : todo ? `${todo} 个平台等你点发布` : plan === cur.tasks.filter(t => t.state !== 'skipped').length ? `${plan} 个平台，还没开跑` : plan ? `${plan} 个平台还没开跑` : sch ? `${pubN} 已发布 · ${sch} 定时` : '全部已发布';
-  const eb = plan && !pubN && !sch ? '分发计划' : bad || todo ? '发布中' : at && at > now ? '即将发布' : at && now - at < 48 * 3600e3 ? '刚发布' : '最新发布';
+  const st = bad ? `${bad} 个平台异常` : todo ? (demo ? `${todo} 个平台等待发布` : `${todo} 个平台等你点发布`) : demo && plan ? `${plan} 个平台待排` : plan === cur.tasks.filter(t => t.state !== 'skipped').length ? `${plan} 个平台，还没开跑` : plan ? `${plan} 个平台还没开跑` : sch ? `${pubN} 已发布 · ${sch} 定时` : '全部已发布';
+  const eb = plan && !pubN && !sch ? (demo ? '下期发布计划' : '分发计划') : bad || todo ? (demo ? '等待发布' : '发布中') : at && at > now ? '即将发布' : at && now - at < 48 * 3600e3 ? '刚发布' : '最新发布';
   const [t1, t2] = cur.name.split(/[｜|]/).map(x => x.trim()), k = cur.covers.includes('3x4') ? '3x4' : cur.covers[0], src = `/cover?id=${encodeURIComponent(cur.id)}&k=${k}`;
+  const subtitle = demo && cur.category ? [cur.category, cur.episode === 6 ? '固定大吧台' : t2?.split(' · ')[0]].filter(Boolean).join(' · ') : t2;
   const tabs = SL.length > 1 ? `<div class="ctabs">${SL.map((e, i) => { const aT = epAt(e), d = Number.isFinite(aT) ? new Date(aT) : null, dd = d ? Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5) : null;
       const day = dd == null ? '' : dd === 0 ? '今天' : dd === 1 ? '明天' : dd === -1 ? '昨天' : `${d.getMonth() + 1}/${d.getDate()}`, done = e.tasks.every(t => t.state === 'published' || t.state === 'skipped'), warn = e.tasks.some(t => ['failed', 'not_logged_in', 'awaiting_user', 'filled'].includes(t.state));
-      return `<button class="ct${i === HI ? ' on' : ''}" data-i="${i}" title="${esc(e.nick)}：${esc(e.name)}"><i class="${done ? 'ok' : warn ? 'warn' : 'wait'}"></i>${day} ${d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : esc(e.nick)}${i === HI ? '<u></u>' : ''}</button>`; }).join('')}</div>` : '';
+      const status = done ? '已发布' : warn ? (dd === 0 ? '今日' : '待发布') : e.tasks.some(t => t.state === 'scheduled') ? '已定时' : '计划中';
+      const time = d ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : esc(e.nick);
+      const label = demo ? `${status} ${dd === 0 ? time : day}` : `${day} ${time}`;
+      const title = demo ? `第 ${e.episode} 期｜${e.name}` : `${e.nick}：${e.name}`;
+      return `<button class="ct${i === HI ? ' on' : ''}" data-i="${i}" aria-pressed="${i === HI}" title="${esc(title)}"><i class="${done ? 'ok' : warn ? 'warn' : 'wait'}"></i>${label}${i === HI ? '<u></u>' : ''}</button>`; }).join('')}</div>` : '';
   return `${cur.covers.length ? `<div class="amb" style="background-image:url('${src}')"></div><div class="stage"><div class="float"><a class="cv" href="/p#/ep/${encodeURIComponent(cur.id)}"><i class="edge"></i><img src="${src}" alt=""><i class="glare"></i><span class="tagz a">第 ${esc(cur.episode)} 期</span><span class="tagz b"><i></i>${pubN}/${cur.tasks.length} 平台已发布</span></a></div></div>` : ''}
-      <div class="inf">${tabs}<div class="eyebrow">${eb}</div><h2><span class="ht">${esc(t1)}</span></h2>${t2 ? `<div class="subt">${esc(t2)}</div>` : ''}<div class="when"><span id="cd"></span><span class="stx">${esc(st)}</span></div>
+      <div class="inf">${tabs}<div class="eyebrow"><span>${eb}</span>${demo ? '<a class="btn" href="/p#/agent">问小沙僧</a>' : ''}</div><h2 title="${esc(t1)}"><span class="ht">${esc(t1)}</span></h2>${subtitle ? `<div class="subt" title="${esc(t2)}">${esc(subtitle)}</div>` : ''}<div class="when"><span id="cd"></span><span class="stx">${esc(st)}</span></div>
         <div class="plats">${PL.map(p => task(cur, p)).filter(Boolean).map(t => { const u = safeUrl(t.url), on = t.state === 'published', cls = on ? 'on' : ['awaiting_user', 'filled'].includes(t.state) ? 'todo' : ['failed', 'not_logged_in'].includes(t.state) ? 'bad' : ''; return `<${u ? `a href="${u}" target="_blank" rel="noopener"` : 'div'} class="pl ${cls}" data-tip="${PN[t.platform]}  ${esc(t.stateCn)}${t.detail ? '\n' + esc(t.detail) : ''}">${logo(t.platform)}<div><b>${PN[t.platform]}</b><span>${on ? (t.m ? (SL.length > 1 ? kfmt(t.m.views) : fmt(t.m.views) + ' 播放') : '已发布') : esc(t.stateCn)}</span></div></${u ? 'a' : 'div'}>`; }).join('')}</div>
         ${numsHTML(cur)}${visHTML(cur, prev)}${cmpHTML(cur, prev)}</div>`;
 }
@@ -258,7 +268,18 @@ let SL = [], HI = null, HID = null, HT = null;
 function show(i, user) {
   if (!SL.length) return; HI = (i + SL.length) % SL.length; HID = SL[HI].id;
   const el = $('#hero'); if (!el) return;
-  el.classList.add('fade'); setTimeout(() => { el.innerHTML = heroHTML(SL[HI], PREVOF ? PREVOF(SL[HI]) : null); el.classList.remove('fade'); tick(); fixTabs(); const busy = fitH(); const durS = parseFloat(getComputedStyle(document.querySelector('.hero h2') || el).getPropertyValue('--dur')) || 12; PAUSE = Date.now() + (user ? 30000 : busy ? Math.max(9000, durS * 1000 + 1500) : 9000); }, 180);
+  clearTimeout(HT);
+  el.classList.add('fade');
+  HT = setTimeout(() => {
+    const focus = user && el.contains(document.activeElement) && document.activeElement.classList.contains('ct');
+    el.innerHTML = heroHTML(SL[HI], PREVOF ? PREVOF(SL[HI]) : null);
+    el.classList.remove('fade');
+    if (focus) el.querySelector('.ct.on')?.focus({ preventScroll: true });
+    tick(); fixTabs();
+    const busy = fitH();
+    const durS = parseFloat(getComputedStyle(document.querySelector('.hero h2') || el).getPropertyValue('--dur')) || 12;
+    PAUSE = Date.now() + (user ? 30000 : busy ? Math.max(9000, durS * 1000 + 1500) : 9000);
+  }, 180);
   if (user) PAUSE = Date.now() + 30000;
 }
 let PAUSE = 0, PREVOF = null;
@@ -282,7 +303,7 @@ function mqOne(h) {
 function fitH() {
   const h2 = document.querySelector('.hero h2');
   const mq = [];
-  if (h2) mq.push(h2);
+  if (h2 && !O.demo) mq.push(h2);
   document.querySelectorAll('.fans .cap').forEach(c => mq.push(c));
   let busy = false;
   for (const el of mq) if (mqOne(el)) busy = true;
@@ -354,28 +375,36 @@ function loginLight(h) {
   return ['ok', '平台登录 正常'];
 }
 function render() {
-  const eps = O.episodes, days = O.site.days, h = O.health, now = Date.now();
+  const eps = O.episodes, days = O.site.days, h = O.health, now = Date.now(), demo = O.demo;
   // 停用的平台、未启用的可选平台（快手/知乎/公众号）、未启用的知识站都不在大屏显示
   const off = new Set((h.platforms || []).filter(p => p.disabled).map(p => p.id));
   for (const p of ['wechat', 'kuaishou', 'zhihu']) if (!(h.platforms || []).some(x => x.id === p)) off.add(p);
   PL = PL_ALL.filter(p => !off.has(p) && ((O.siteOn && !O.siteSalesOnly) || p !== 'zsz')); FANP = FANP_ALL.filter(p => !off.has(p));
+  if (demo) {
+    PL = xiaoshasheng.publishPlatforms;
+    FANP = xiaoshasheng.fanPlatforms;
+    Object.assign(PN, xiaoshasheng.platformNames);
+    Object.assign(LOGO, xiaoshasheng.platformLogos);
+  }
+  const cardPlatforms = demo ? xiaoshasheng.cardPlatforms : PL;
   if (O.siteOn) { if (O.siteName) PN.zsz = O.siteName; if (O.siteLogo) LOGO.zsz = { img: '/site-logo' }; }
   F = {}; for (const r of O.followers) (F[r.platform] ||= {})[r.day] = r.total;
   // 大卡轮播：没全部发完的期 + 48 小时内刚发的期，按发布时间排；默认停在「最近刚发的」，没有就停在「最快要发的」
   const at = epAt;
   const open = (e) => e.tasks.some(t => t.state !== 'published' && t.state !== 'skipped');
-  SL = eps.filter(e => open(e) || (at(e) <= now && now - at(e) < 48 * 3600e3)).sort((a, b) => at(a) - at(b));
+  SL = eps.filter(e => demo ? [6, 7, 8].includes(e.episode) : open(e) || (at(e) <= now && now - at(e) < 48 * 3600e3)).sort((a, b) => at(a) - at(b));
   if (!SL.length && eps[0]) SL = [eps[0]];
-  if (HI == null || !SL[HI] || SL[HI].id !== HID) { const live = SL.filter(e => at(e) <= now); HI = live.length ? SL.indexOf(live[live.length - 1]) : 0; }
+  if (HI == null || !SL[HI] || SL[HI].id !== HID) {
+    const live = SL.filter(e => demo ? !open(e) : at(e) <= now);
+    HI = live.length ? SL.indexOf(live[live.length - 1]) : 0;
+  }
   const cur = SL[HI] || eps[0], ref = eps.find(e => e.views > 50) || null;
   const prevOf = (e) => eps.filter(x => x !== e && x.views > 50 && at(x) < at(e)).sort((a, b) => at(b) - at(a))[0] || eps.find(x => x !== e && x.views > 50) || null;
   const prev = prevOf(cur); PREVOF = prevOf; HID = cur && cur.id;
-  const today = new Date().toLocaleDateString('zh-CN');
   const [lc, lt] = loginLight(h);
   const fansTotal = FANP.reduce((s, p) => s + (latest(p) || 0), 0);
   const g1 = FANP.map(p => gainN(p, 1)).filter(v => v != null), g7 = FANP.map(p => gainN(p, 7)).filter(v => v != null), g30 = FANP.map(p => gainN(p, 30)).filter(v => v != null);
   const cover7 = FANP.filter(p => gainN(p, 7) != null), noHist = FANP.filter(p => gainN(p, 1) == null);
-  const marks = Object.fromEntries(eps.filter(e => e.schedule).map(e => [e.schedule.slice(0, 10), e.nick]));
   const fanRows = FANP.map(p => ({ p, raw: latest(p) })).sort((a, b) => (b.raw ?? -1) - (a.raw ?? -1));
   const fSum = fanRows.reduce((s, x) => s + (x.raw || 0), 0);
   const compSegs = fanRows.filter(x => x.raw > 0).map(x => `<i style="flex:${x.raw} 1 0;background:var(--p-${x.p})" data-tip="${PN[x.p]} ${fmt(x.raw)} · 占 ${fSum ? (x.raw / fSum * 100).toFixed(1) : 0}%"></i>`).join('');
@@ -386,38 +415,53 @@ function render() {
   const card = (p) => {
     const tot = latest(p), a = gainN(p, 1), b = gainN(p, 7), tc = task(cur, p), mc = M(cur, p), mr = M(prev || ref, p), on = tc && tc.state === 'published';
     const sp = sparkLine(p);
+    const plan = demo && xiaoshasheng.platformPlans[p];
+    const footer = plan ? `<div class="ft"><div><span>${esc(plan[0])}</span><b title="${esc(plan[1])}">${esc(plan[1])}</b></div></div>` : `<div class="ft"><div><span title="${cur ? esc(cur.name) : ''}">${cur ? esc(cur.nick) : '本期'}</span><b>${on && mc ? fmt(mc.views) : tc ? esc(tc.stateCn) : '–'}</b></div><div>${prev || ref ? `<span title="${esc((prev || ref).name)}">${esc((prev || ref).nick)}</span>` : '上期'}<b>${mr ? fmt(mr.views) : '–'}${mr && mr.views >= 50 ? `<span style="display:block;font-weight:400;font-size:11.5px;color:var(--t3)">互动率 ${pct(inter(mr), mr.views, 1)}</span>` : ''}</b></div></div>`;
     return `<div class="panel pc" style="--c:var(--p-${p})"><div class="nm">${logo(p)}${PN[p]}<small>${FAN_WORD[p] || '粉丝'}</small></div>
-      <div class="val">${kfmt(tot)}</div><div class="gl">${gp('今日', a)}${gp('7 天', b)}${a == null && b == null ? '<span class="gpill">今天开始记录</span>' : ''}</div>
+      <div class="val">${kfmt(tot)}</div><div class="gl">${demo && ['netease', 'qqmusic'].includes(p) ? '<span class="gpill">存量底盘</span>' : `${gp('今日', a)}${gp('7 天', b)}${a == null && b == null ? '<span class="gpill">今天开始记录</span>' : ''}`}</div>
       <div class="sp">${sp}</div>
-      <div class="ft"><div><span title="${cur ? esc(cur.name) : ''}">${cur ? esc(cur.nick) : '本期'}</span><b>${on && mc ? fmt(mc.views) : tc ? esc(tc.stateCn) : '–'}</b></div><div>${prev || ref ? `<span title="${esc((prev || ref).name)}">${esc((prev || ref).nick)}</span>` : '上期'}<b>${mr ? fmt(mr.views) : '–'}${mr && mr.views >= 50 ? `<span style="display:block;font-weight:400;font-size:11.5px;color:var(--t3)">互动率 ${pct(inter(mr), mr.views, 1)}</span>` : ''}</b></div></div></div>`;
+      ${footer}</div>`;
   };
   const f0 = O.feed[0];
-  $('#screen').innerHTML = `
-  <div class="top"><div class="logo">麦田</div><div class="tag">内容与粉丝监控</div>
+  const clock = '<div class="clock" id="clock"></div>';
+  const top = demo ? xiaoshasheng.topbar('board', clock) : `<div class="top"><div class="logo">麦田</div><div class="tag">内容与粉丝监控</div>
     <div class="nav"><a class="on" href="/">大屏</a><a href="/p#/traffic">流量</a><a href="/p#/calendar">日历</a><a href="/p#/convert">${O.siteSalesOnly ? '销售' : '转化'}</a><a href="/p#/archive">档案</a><a href="/p#/system">系统</a></div>
     <div class="lights"><span class="light ok">守护进程 运行中</span><span class="light ${h.nas ? 'ok' : 'bad'}">NAS ${h.nas ? '已挂载' : '读不到'}</span><span class="light ${h.chrome ? 'ok' : 'bad'}">专用浏览器 ${h.chrome ? '在线' : '没开'}</span>
       <span class="light ${lc}">${lt}</span></div>
-    <div class="clock" id="clock"></div></div>
+    ${clock}</div>`;
+  if (demo) $('#screen').classList.add('demo-board');
+  $('#screen').innerHTML = `${top}
 
   <div class="r1">
     <div class="panel hero" id="hero">${hero}</div>
-    <div class="panel fans"><div class="ph"><h3>粉丝</h3><span class="note">${FANP.length} 个平台合计，不含知识站</span></div>
+    <div class="panel fans"><div class="ph"><h3>${demo ? '粉丝总览' : '粉丝'}</h3><span class="note">${FANP.length} 个平台合计${demo ? ' · 含模拟数据' : '，不含知识站'}</span></div>
       <div class="headline"><div class="val xl">${fmt(fansTotal)}</div><div class="g">${gp('今日', g1.length ? g1.reduce((a, b) => a + b, 0) : null)}${gp('近 7 天', g7.length ? g7.reduce((a, b) => a + b, 0) : null)}${gp('近 30 天', g30.length ? g30.reduce((a, b) => a + b, 0) : null)}</div></div>
       <div class="fans-comp"><div class="comp-bar">${compSegs || '<i></i>'}</div><div class="comp-legend">${compLegend}</div></div>
       <div class="ph" style="margin:8px 0 2px;flex-wrap:wrap;row-gap:2px"><h3 style="font-size:12px;color:var(--t2);font-weight:500;white-space:nowrap;flex:1 1 100%">粉丝走势 · 近 30 天（各平台堆叠）</h3><span class="note" style="flex:1 1 100%;text-align:left;font-size:9.5px;white-space:nowrap;overflow:hidden">${FANP.filter(p => gainN(p, 2) != null).map(p => `<i class="sw" style="width:7px;height:7px;margin:0 4px 0 8px;background:var(--p-${p})"></i>${PN[p]}`).join('')}</span></div>
       <div class="pb chart" id="c-fans"></div>
-      <div class="cap"><span class="ht">${noHist.length ? `${noHist.map(p => PN[p]).join('、')}后台不给历史，从今天开始记；涨跌只统计${cover7.map(p => PN[p]).join('、') || '有历史的平台'}` : '全部平台都有记录'}</span></div></div>
-    <div class="panel"><div class="ph"><h3>数据分析</h3><span class="note">按规则自动算，每天更新</span></div><div class="pb ins">${insights(cur, ref)}</div></div>
+      <div class="cap"><span class="ht">${demo ? '网易云 139,884 条评论 · 抖音新号先冲 1 万，再冲 10 万' : noHist.length ? `${noHist.map(p => PN[p]).join('、')}后台不给历史，从今天开始记；涨跌只统计${cover7.map(p => PN[p]).join('、') || '有历史的平台'}` : '全部平台都有记录'}</span></div></div>
+    <div class="panel"><div class="ph"><h3>${demo ? '白亮运营诊断' : '数据分析'}</h3><span class="note">${demo ? '演示数据' : '按规则自动算，每天更新'}</span></div><div class="pb ins">${insights(cur, ref)}</div></div>
   </div>
 
-  <div class="cards" style="--n:${PL.length}">${PL.map(card).join('')}</div>
+  <div class="cards" style="--n:${cardPlatforms.length}">${cardPlatforms.map(card).join('')}</div>
 
   ${O.siteOn && O.siteSalesOnly ? salesDashboard() : ''}
   ${O.siteOn && !O.siteSalesOnly ? `  <a class="panel strip" href="/p#/convert"><h3>${esc(PN.zsz)} · 近 7 天</h3><span>新注册<b>${fmt(sum(l7, 'reg'))}</b></span><span>新会员<b>${fmt(sum(l7, 'vip'))}</b></span><span>订单<b>${fmt(sum(l7, 'orders'))}</b></span><span>收入<b>¥${fmt(sum(l7, 'revenue'))}</b></span>
     <span class="feedline">${f0 ? `最近动态：${pad(new Date(f0.ts).getHours())}:${pad(new Date(f0.ts).getMinutes())} ${f0.nick ? '「' + esc(f0.nick) + '」' : ''}${esc(f0.platform)} ${esc(f0.action)}${f0.result ? ' · ' + esc(f0.result) : ''}` : ''}</span><span class="go">转化详情 ›</span></a>` : ''}`;
   draw(); tick(); fixTabs(); const h0 = document.querySelector('.hero h2'), busy0 = fitH(); const dur0 = (h0 && parseFloat(getComputedStyle(h0).getPropertyValue('--dur'))) || 12; PAUSE = Date.now() + (busy0 ? Math.max(9000, dur0 * 1000 + 1500) : 9000); if (!render.done) { render.done = true; countUp(); }
 }
-function draw() { if (!O) return; const ins = document.querySelector('.ins'); if (ins && innerWidth > 1100) { [...ins.children].forEach(c => c.style.display = ''); for (let k = ins.children.length - 1; k > 0 && ins.scrollHeight > ins.clientHeight + 2; k--) ins.children[k].style.display = 'none'; } const el = $('#c-fans'); if (!el) return; drawFans(el, daysBack(30), Object.fromEntries(O.episodes.filter(e => e.schedule).map(e => [e.schedule.slice(0, 10), e.nick]))); }
+function draw() {
+  if (!O) return;
+  const ins = document.querySelector('.ins');
+  if (ins && innerWidth > 1100) {
+    [...ins.children].forEach(c => c.style.display = '');
+    for (let k = ins.children.length - 1; k > 0 && ins.scrollHeight > ins.clientHeight + 2; k--) ins.children[k].style.display = 'none';
+  }
+  const el = $('#c-fans');
+  if (!el) return;
+  const marks = O.episodes.filter(e => e.schedule && (!O.demo || e.tasks.some(t => t.state === 'published')));
+  drawFans(el, daysBack(30), Object.fromEntries(marks.map(e => [O.demo ? dayStr(new Date(e.publishAt || e.schedule)) : e.schedule.slice(0, 10), e.nick])));
+}
 function countUp() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   document.querySelectorAll('.val').forEach(el => {
@@ -432,12 +476,16 @@ function tick() {
   const cd = $('#cd'), cur = O && (SL[HI] || O.episodes[0]);
   if (cd && cur) {
     const s = cur.schedule ? Math.round((new Date(cur.schedule) - n) / 1000) : null, d = cur.schedule && new Date(cur.schedule), at = d ? `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+    if (O.demo && cur.tasks.some(t => ['awaiting_user', 'filled', 'planned'].includes(t.state))) {
+      cd.textContent = at ? `计划 ${at}` : '';
+      return;
+    }
     cd.textContent = s == null ? '' : s > 0 ? (s > 86400 ? `定时 ${at}，还有 ${Math.floor(s / 86400)} 天 ${Math.floor(s % 86400 / 3600)} 小时` : `定时 ${at}，还有 ${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`) : -s < 3600 ? `${at} 发布，已发 ${Math.floor(-s / 60)} 分钟` : -s < 172800 ? `${at} 发布，已发 ${Math.floor(-s / 3600)} 小时` : `${at} 发布，已发 ${Math.floor(-s / 86400)} 天`;
   }
 }
 async function load() {
   try { const r = await fetch('/api/overview'); if (!r.ok) throw new Error(r.status); O = await r.json(); render(); }
-  catch (e) { if (!O) $('#screen').innerHTML = `<div class="empty">连不上麦田服务（${esc(e.message)}）</div>`; else console.error(e); }
+  catch (e) { if (!O) $('#screen').innerHTML = `<div class="empty">连不上本地工作台（${esc(e.message)}）</div>`; else console.error(e); }
 }
 const tip = $('#tip');
 document.addEventListener('mousemove', (e) => { const t = e.target.closest && e.target.closest('[data-tip]'); if (!t) { tip.style.display = 'none'; return; } tip.textContent = t.dataset.tip; tip.style.display = 'block'; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - 34) + 'px'; });

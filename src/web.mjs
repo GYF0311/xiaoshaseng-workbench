@@ -14,7 +14,22 @@ import { initLogin, sessionOk, handleLogin } from './login.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(DIR, '..');
 let W = config.web || { port: 8787, key: '' };
+const isDemo = W.demo === 'xiaoshasheng';
+const demoName = '小沙僧';
+const demoPhoto = '/static/xiaoshasheng-bar.jpg';
+const demoRoutes = new Set(['/', '/board', '/p', '/api/overview', '/api/episode', '/cover', '/manifest.webmanifest',
+  '/static/mt.css', '/static/mt.js', '/static/xiaoshasheng.js', '/static/xiaoshasheng-agent.js', '/static/xiaoshasheng-agent.css', demoPhoto]);
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...extra }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+function dashboardPage(file) {
+  const page = fs.readFileSync(path.join(DIR, 'web', file), 'utf8');
+  if (!isDemo) return page;
+  const common = '<script src="/static/xiaoshasheng.js"></script>';
+  const agent = file === 'pages.html' ? '<link rel="stylesheet" href="/static/xiaoshasheng-agent.css">\n<script src="/static/xiaoshasheng-agent.js"></script>' : '';
+  return page.replace('<title>麦田</title>', `<title>${demoName} · 白亮 AI 运营工作台</title>`)
+    .replace('name="apple-mobile-web-app-title" content="麦田"', `name="apple-mobile-web-app-title" content="${demoName}"`)
+    .replaceAll('/static/icon-180.png', demoPhoto)
+    .replace('</head>', `${common}\n${agent}\n</head>`);
+}
 const readPj = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'publish.json'), 'utf8')); } catch { return null; } };
 const short = (n) => n.split(/[｜|]/)[0].trim();
 const nickOf = (name, pj) => (pj && pj.nick) || (short(name).split(/[，,？?！!：:。]/)[0].trim() || short(name)).slice(0, 16);
@@ -32,7 +47,9 @@ function episodeView(ep, full = false) {
     const m = latest.get(ep.id, t.platform) || null;
     if (m) { views += m.views || 0; inter += (m.likes || 0) + (m.comments || 0) + (m.favorites || 0) + (m.shares || 0); }
     const p = pj.platforms[t.platform] || {};
-    return { platform: t.platform, name: NAMES[t.platform] || t.platform, state: t.state, stateCn: STATE_CN[t.state] || t.state, detail: t.detail || '', url: t.url || '', updatedAt: t.updated_at,
+    const name = isDemo && t.platform === 'netease' ? '网易云音乐' : (NAMES[t.platform] || t.platform);
+    const stateCn = isDemo && t.state === 'awaiting_user' ? '等待发布' : (STATE_CN[t.state] || t.state);
+    return { platform: t.platform, name, state: t.state, stateCn, detail: t.detail || '', url: t.url || '', updatedAt: t.updated_at,
       m: m && { day: m.day, views: m.views, likes: m.likes, comments: m.comments, favorites: m.favorites, shares: m.shares, extra: JSON.parse(m.extra || '{}') },
       publishedAt: t.published_at || p.published_at || '', publishedTitle: t.published_title || p.published_title || '',
       ...(full ? { copy: { title: p.title || p.shortTitle || '', body: p.desc || p.body || p.text || p.description || '', tags: p.tags || p.topics || [], covers: p.covers || [] }, shot: fs.existsSync(path.join(ep.dir, '发布档案', `${t.platform}.jpg`)) } : {}) };
@@ -67,7 +84,8 @@ function episodeView(ep, full = false) {
   const publishMs = firstPublish || anyPublish || (fallback.length ? Math.min(...fallback) : 0);
   const publishAt = publishMs ? new Date(publishMs).toISOString() : '';
   const out = { id: ep.id, episode: ep.episode, name: ep.name, short: short(ep.name), nick: nickOf(ep.name, pj), schedule: ep.schedule, publishAt, createdAt: ep.created_at, dir: ep.dir,
-    campaign: (JSON.stringify(pj.platforms).match(/utm_campaign=([\w-]+)/) || [])[1] || '', covers, coverVer, durationSec: pj.durationSec || 0, tasks, views, inter };
+    campaign: (JSON.stringify(pj.platforms).match(/utm_campaign=([\w-]+)/) || [])[1] || '', covers, coverVer, durationSec: pj.durationSec || 0, tasks, views, inter,
+    ...(isDemo && { category: pj.category }) };
   if (full) {
     out.logs = recentLogs(ep.id, 200);
     out.metrics = db.prepare('SELECT day, platform, views, likes, comments, favorites, shares FROM metrics WHERE episode_id=? ORDER BY day').all(ep.id);
@@ -173,6 +191,8 @@ const rollbackConfig = (backup) => { for (const k of Object.keys(config)) delete
 
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x');
+  if (isDemo && !demoRoutes.has(u.pathname)) return send(res, 404, { error: '演示没有这个入口' });
+  if (isDemo && req.method !== 'GET') return send(res, 405, { error: '演示数据只读' }, undefined, { allow: 'GET' });
   // 访问控制：前面挂了 Cloudflare Access（邮箱验证码）就认它的登录凭证；否则用口令（第一次带 ?key= 进来，之后用 cookie）
   if (/^\/static\/icon-\d+\.png$/.test(u.pathname)) return send(res, 200, fs.readFileSync(path.join(DIR, 'web', path.basename(u.pathname))), 'image/png', { 'cache-control': 'max-age=86400' });   // 主屏幕图标不用登录
   if (u.pathname === '/api/widget/img') {   // 小组件图片：头像（config.web.avatar）或最新一期封面缩略图，同一个只读口令
@@ -186,13 +206,21 @@ async function handle(req, res) {
   }
   if (u.pathname === '/api/widget/code') return W.widgetToken && tokenEq(u.searchParams.get('t'), W.widgetToken) ? send(res, 200, widgetScript(req, 'maitian-widget.js'), 'text/javascript; charset=utf-8') : send(res, 401, '');   // 加载器每次刷新来取最新代码
   if (u.pathname === '/api/widget') return W.widgetToken && tokenEq(u.searchParams.get('t') || req.headers['x-widget-token'], W.widgetToken) ? send(res, 200, widgetData()) : send(res, 401, { error: '小组件口令不对' });
-  if (u.pathname === '/manifest.webmanifest') return send(res, 200, { name: config.name || '麦田', short_name: config.name || '麦田', start_url: '/', display: 'standalone', background_color: '#efe7d8', theme_color: '#efe7d8', icons: [{ src: '/static/icon-512.png', sizes: '512x512', type: 'image/png' }] }, 'application/manifest+json');
+  if (u.pathname === '/manifest.webmanifest') {
+    const name = isDemo ? demoName : (config.name || '麦田');
+    const color = isDemo ? '#f5f5f7' : '#efe7d8';
+    return send(res, 200, { name, short_name: name, start_url: '/', display: 'standalone', background_color: color, theme_color: color,
+      ...(isDemo ? {} : { icons: [{ src: '/static/icon-512.png', sizes: '512x512', type: 'image/png' }] }) }, 'application/manifest+json');
+  }
   // 飞书验证码登录（config.web.login = "feishu"）：/login 页面和接口不需要先登录
-  const LOGIN = W.login === 'feishu' && config.feishuWebhook;
+  const LOGIN = !isDemo && W.login === 'feishu' && config.feishuWebhook;
   if (LOGIN && await handleLogin(req, res, u, send)) return;
   const cookieKey = ((req.headers.cookie || '').match(/mt_key=([^;]+)/) || [])[1];
-  if (W.key && cookieKey !== W.key && !(LOGIN && sessionOk(req)) && !(await accessEmail(req, W.access))) {
-    if (u.searchParams.get('key') === W.key) return send(res, 302, '', 'text/plain', { 'set-cookie': `mt_key=${W.key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, location: '/' });
+  if (W.key && cookieKey !== W.key && !(LOGIN && sessionOk(req)) && !(!isDemo && await accessEmail(req, W.access))) {
+    if (u.searchParams.get('key') === W.key) {
+      u.searchParams.delete('key');
+      return send(res, 302, '', 'text/plain', { 'set-cookie': `mt_key=${W.key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`, location: isDemo ? u.pathname + u.search : '/' });
+    }
     if (LOGIN) return u.pathname.startsWith('/api/') ? send(res, 401, { error: '需要登录' }) : send(res, 302, '', 'text/plain', { location: '/login' });
     return send(res, 401, '<meta charset="utf-8"><body style="font:16px system-ui;padding:40px">需要访问口令。请用带 <code>?key=…</code> 的地址打开一次。</body>', 'text/html; charset=utf-8');
   }
@@ -224,10 +252,9 @@ async function handle(req, res) {
       return e instanceof InvalidBilibiliAccounts ? send(res, 400, { error: e.message }) : send(res, 500, { error: '保存 B 站账号失败' });
     }
   }
+  if (isDemo && u.pathname === demoPhoto) return send(res, 200, fs.readFileSync(path.join(DIR, 'web', path.basename(demoPhoto))), 'image/jpeg');
   if (u.pathname.startsWith('/static/')) { const f = path.join(DIR, 'web', path.basename(u.pathname)); if (!/\.(css|js|png)$/.test(f) || !fs.existsSync(f)) return send(res, 404, ''); return send(res, 200, fs.readFileSync(f), f.endsWith('.css') ? 'text/css; charset=utf-8' : f.endsWith('.png') ? 'image/png' : 'text/javascript; charset=utf-8'); }
-  if (u.pathname === '/p') return send(res, 200, fs.readFileSync(path.join(DIR, 'web', 'pages.html')), 'text/html; charset=utf-8');
-  if (u.pathname === '/board') return send(res, 200, fs.readFileSync(path.join(DIR, 'web', 'board.html')), 'text/html; charset=utf-8');
-  if (u.pathname === '/') return send(res, 200, fs.readFileSync(path.join(DIR, 'web', 'board.html')), 'text/html; charset=utf-8');
+  if (u.pathname === '/' || u.pathname === '/board' || u.pathname === '/p') return send(res, 200, dashboardPage(u.pathname === '/p' ? 'pages.html' : 'board.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/widget') {   // 小组件安装页（已登录才能看）：脚本里填好麦田地址和小组件口令，手机上一键复制
     if (!W.widgetToken) return send(res, 404, '<meta charset="utf-8">没配 config.web.widgetToken', 'text/html; charset=utf-8');
     return send(res, 200, widgetPage(widgetScript(req, 'maitian-loader.js')), 'text/html; charset=utf-8');
@@ -241,13 +268,14 @@ async function handle(req, res) {
       syncedAt: readable && getMeta('siteLiveSyncedAt'), ordersSyncedAt: readable && getMeta('siteOrdersSyncedAt'), error: getMeta('siteError'), ordersError: getMeta('siteOrdersError') }) : null;
     const episodeRows = episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e));
     return send(res, 200, { name: config.name || '麦田', siteOn: !!SITE, siteSalesOnly: salesOnly, siteSyncedAt: SITE ? getMeta('siteSyncedAt') : '', siteError: SITE ? getMeta('siteError') : '', learn: learnOn(config) ? learnUrl('maitian-board') : '', siteName: SITE ? SITE.name : '', siteLogo: !!(SITE && config.site.logo), board: config.board && config.board.url, driver: config.driver,
-      episodes: episodes().sort((a, b) => (b.episode || 0) - (a.episode || 0)).map(e => episodeView(e)), actions: actions.slice(-8).reverse(),
+      ...(isDemo && { demo: true }),
+      episodes: episodeRows, actions: actions.slice(-8).reverse(),
       site: { days: siteDays, channels: readable && !salesOnly ? db.prepare('SELECT * FROM site_channels ORDER BY revenue DESC').all() : [],
         campaigns: readable && !salesOnly ? db.prepare('SELECT * FROM site_campaigns ORDER BY reg DESC').all() : [], campaignsOn: SITE && !salesOnly && getMeta('siteCampaigns') === 'on', ...(sales && { sales }) },
       metrics: db.prepare('SELECT day, episode_id, platform, views, likes, comments, favorites, shares FROM metrics ORDER BY day').all(),
       followers: db.prepare("SELECT day, platform, total, gain, loss, source FROM followers WHERE day >= date('now','localtime','-40 day') ORDER BY day").all(),
       samples: db.prepare('SELECT ts, episode_id, platform, views FROM samples ORDER BY ts').all(),
-      feed: feed(), health: { nas: fs.existsSync(config.rootPath), chrome: await chromeUp(), metricsDay: getMeta('metricsDay') || '', doctorDay: getMeta('doctorDay') || '', platforms: platformList() }, now: new Date().toISOString() });
+      feed: feed(), health: { nas: fs.existsSync(config.rootPath), chrome: !isDemo && await chromeUp(), metricsDay: getMeta('metricsDay') || '', doctorDay: getMeta('doctorDay') || '', platforms: isDemo ? [] : platformList() }, now: new Date().toISOString() });
   }
   if (u.pathname === '/site-logo') { const f = SITE && config.site.logo && path.resolve(ROOT, config.site.logo); return f && fs.existsSync(f) ? send(res, 200, fs.readFileSync(f), /\.svg$/.test(f) ? 'image/svg+xml' : /\.jpe?g$/.test(f) ? 'image/jpeg' : 'image/png', { 'cache-control': 'max-age=3600' }) : send(res, 404, ''); }
   if (u.pathname === '/api/archive-notes') {
@@ -407,10 +435,11 @@ export function webListenPlan(web = {}) {
 }
 export function startWeb() {
   const handler = (req, res) => { handle(req, res).catch((e) => { try { send(res, 500, { error: e.message }); } catch {} }); };
+  const name = isDemo ? demoName : '麦田';
   const peers = [];
   const srv = http.createServer(handler);
   peers.push(srv);
-  srv.on('error', (e) => console.error('麦田网页没起来：' + e.message));
+  srv.on('error', (e) => console.error(`${name}网页没起来：${e.message}`));
   const origClose = srv.close.bind(srv);
   srv.close = function closeWeb(cb) {
     const others = peers.filter((s) => s !== srv);
@@ -420,18 +449,18 @@ export function startWeb() {
     for (const s of others) s.close(() => { if (--pending === 0) finish(); });
     return srv;
   };
-  initLogin(ROOT);
+  if (!isDemo) initLogin(ROOT);
   const plan = webListenPlan(W);
   srv.listen(W.port, plan.host, () => {
     const port = srv.address().port;
     if (plan.loopback6) {
       const v6 = http.createServer(handler);
       peers.push(v6);
-      v6.on('error', (e) => console.error('麦田网页（IPv6 回环）没起来：' + e.message));
+      v6.on('error', (e) => console.error(`${name}网页（IPv6 回环）没起来：${e.message}`));
       v6.listen(port, '::1');
     }
     const browse = plan.host === '0.0.0.0' || plan.host === '::' ? `http://127.0.0.1:${port}/` : `http://${plan.host.includes(':') ? `[${plan.host}]` : plan.host}:${port}/`;
-    console.log(`麦田网页：${browse} （${plan.open ? `已按 web.host 监听 ${plan.host}，远程仍建议走隧道` : '只在本机'}。口令在 config.json 的 web.key，不写入日志）`);
+    console.log(`${name}网页：${browse} （${plan.open ? `已按 web.host 监听 ${plan.host}，远程仍建议走隧道` : '只在本机'}。口令在 config.json 的 web.key，不写入日志）`);
   });
   return srv;
 }
